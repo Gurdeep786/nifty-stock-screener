@@ -1,4 +1,4 @@
-# Automatic Technical Discovery Engine (NIFTY 500)
+# NIFTY 500 AI-Powered Stock Research & Discovery Platform
 
 An autonomous, multi-factor quantitative discovery engine for Indian equities (targeting the NIFTY 500 universe). Built with **FastAPI**, **SQLAlchemy 2**, **Pandas**, **PostgreSQL**, **Material UI (MUI)**, and **Recharts**.
 
