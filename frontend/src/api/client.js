@@ -1,0 +1,94 @@
+import axios from 'axios';
+
+const api = axios.create({
+  baseURL: 'http://localhost:8000/api/v1/technical',
+  timeout: 30000,
+});
+
+export const discoveryApi = {
+  getDiscoveryCandidates: async (strategy = 'SWING') => {
+    const res = await api.get(`/discovery?strategy=${strategy}&limit=100`);
+    return res.data;
+  },
+
+  getBullishCandidates: async () => {
+    const res = await api.get('/discovery/bullish?limit=50');
+    return res.data;
+  },
+
+  getBearishCandidates: async () => {
+    const res = await api.get('/discovery/bearish?limit=50');
+    return res.data;
+  },
+
+  getIntradayWatchlist: async () => {
+    const res = await api.get('/discovery/intraday?limit=50');
+    return res.data;
+  },
+
+  runScan: async (strategy = 'SWING') => {
+    const res = await api.post(`/discovery/scan?strategy=${strategy}`);
+    return res.data;
+  },
+
+  getUniverse: async () => {
+    const res = await api.get('/universe?limit=500');
+    return res.data;
+  },
+
+  syncUniverse: async () => {
+    const res = await api.post('/universe/sync');
+    return res.data;
+  },
+
+  getIndicators: async (symbol) => {
+    const res = await api.get(`/indicators/${symbol}`);
+    return res.data;
+  },
+
+  getVolume: async (symbol) => {
+    const res = await api.get(`/volume/${symbol}`);
+    return res.data;
+  },
+
+  getLiquidity: async (symbol) => {
+    const res = await api.get(`/liquidity/${symbol}`);
+    return res.data;
+  },
+
+  getTrend: async (symbol) => {
+    const res = await api.get(`/trend/${symbol}`);
+    return res.data;
+  },
+
+  getBreakouts: async (symbol) => {
+    const res = await api.get(`/breakouts/${symbol}`);
+    return res.data;
+  },
+
+  getStockExplanation: async (symbol) => {
+    const res = await api.get(`/stock/${symbol}/explanation`);
+    return res.data;
+  },
+
+  getStockCandles: async (symbol, limit = 90) => {
+    const res = await api.get(`/stock/${symbol}/candles?limit=${limit}`);
+    return res.data;
+  },
+
+  getConfig: async () => {
+    const res = await api.get('/config');
+    return res.data;
+  },
+
+  updateConfig: async (configPayload) => {
+    const res = await api.put('/config', configPayload);
+    return res.data;
+  },
+
+  getStrategies: async () => {
+    const res = await api.get('/strategies');
+    return res.data;
+  }
+};
+
