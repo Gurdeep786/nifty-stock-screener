@@ -11,7 +11,7 @@ router = APIRouter()
 @router.get("", response_model=StockUniverseListResponse)
 def get_universe(
     is_active: Optional[bool] = Query(True, description="Filter by active index constituents"),
-    limit: int = Query(100, ge=1, le=500),
+    limit: int = Query(500, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db)
 ):

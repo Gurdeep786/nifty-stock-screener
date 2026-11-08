@@ -373,7 +373,7 @@ def trigger_universe_batch_sync(
 def get_combined_research(
     matrix_category: Optional[str] = Query(None),
     min_combined_score: Optional[float] = Query(None, ge=0.0, le=100.0),
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(500, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db)
 ):

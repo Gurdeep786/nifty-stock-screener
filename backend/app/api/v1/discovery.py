@@ -41,7 +41,7 @@ def _format_result_to_candidate(res, default_rank_key: Optional[str] = None) -> 
 def get_discovery_candidates(
     strategy: Optional[str] = Query(None, description="SWING, TREND_FOLLOWING, MOMENTUM_BREAKOUT, VOLUME_EXPANSION"),
     min_score: Optional[float] = Query(None, ge=0.0, le=100.0),
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(500, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db)
 ):
@@ -60,7 +60,7 @@ def get_discovery_candidates(
 
 @router.get("/bullish", response_model=DiscoveryListResponse)
 def get_bullish_candidates(
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(500, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db)
 ):
@@ -84,7 +84,7 @@ def get_bullish_candidates(
 
 @router.get("/bearish", response_model=DiscoveryListResponse)
 def get_bearish_candidates(
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(500, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db)
 ):
@@ -108,7 +108,7 @@ def get_bearish_candidates(
 
 @router.get("/swing", response_model=DiscoveryListResponse)
 def get_swing_candidates(
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(500, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db)
 ):
@@ -127,7 +127,7 @@ def get_swing_candidates(
 
 @router.get("/intraday", response_model=DiscoveryListResponse)
 def get_intraday_watchlist(
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(500, ge=1, le=1000),
     db: Session = Depends(get_db)
 ):
     """

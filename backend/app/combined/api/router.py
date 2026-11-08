@@ -83,7 +83,7 @@ def get_combined_results(
     news_filter: Optional[str] = Query(None, description="HIGH_CATALYST, BULLISH_NEWS, BEARISH_NEWS, ACTIVE_NEWS"),
     only_actionable: bool = Query(False, description="Filter out INSUFFICIENT_EVIDENCE to show only verified actionable stocks"),
     page: int = Query(1, ge=1),
-    limit: int = Query(25, ge=1, le=100),
+    limit: int = Query(25, ge=1, le=1000),
     db: Session = Depends(get_db)
 ):
     """Returns paginated, multi-filter combined research results."""

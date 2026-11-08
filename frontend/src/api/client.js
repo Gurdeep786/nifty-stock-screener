@@ -6,23 +6,23 @@ const api = axios.create({
 });
 
 export const discoveryApi = {
-  getDiscoveryCandidates: async (strategy = 'SWING') => {
-    const res = await api.get(`/discovery?strategy=${strategy}&limit=100`);
+  getDiscoveryCandidates: async (strategy = 'SWING', limit = 500) => {
+    const res = await api.get(`/discovery?strategy=${strategy}&limit=${limit}`);
     return res.data;
   },
 
-  getBullishCandidates: async () => {
-    const res = await api.get('/discovery/bullish?limit=50');
+  getBullishCandidates: async (limit = 500) => {
+    const res = await api.get(`/discovery/bullish?limit=${limit}`);
     return res.data;
   },
 
-  getBearishCandidates: async () => {
-    const res = await api.get('/discovery/bearish?limit=50');
+  getBearishCandidates: async (limit = 500) => {
+    const res = await api.get(`/discovery/bearish?limit=${limit}`);
     return res.data;
   },
 
-  getIntradayWatchlist: async () => {
-    const res = await api.get('/discovery/intraday?limit=50');
+  getIntradayWatchlist: async (limit = 500) => {
+    const res = await api.get(`/discovery/intraday?limit=${limit}`);
     return res.data;
   },
 

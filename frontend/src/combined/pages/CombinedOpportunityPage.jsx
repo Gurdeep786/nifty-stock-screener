@@ -590,9 +590,26 @@ export const CombinedOpportunityPage = ({ onSelectStock }) => {
 
           {/* Pagination Footer */}
           <Box sx={{ p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid divider', flexWrap: 'wrap', gap: 2 }}>
-            <Typography variant="caption" color="text.secondary">
-              Showing {(page - 1) * limit + 1} - {Math.min(page * limit, totalCount)} of {totalCount} stocks
-            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              <Typography variant="caption" color="text.secondary">
+                Showing {totalCount > 0 ? (page - 1) * limit + 1 : 0} - {Math.min(page * limit, totalCount)} of {totalCount} stocks
+              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant="caption" color="text.secondary">Per page:</Typography>
+                <Select
+                  size="small"
+                  value={limit}
+                  onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
+                  sx={{ height: 28, fontSize: '0.75rem' }}
+                >
+                  <MenuItem value={25}>25</MenuItem>
+                  <MenuItem value={50}>50</MenuItem>
+                  <MenuItem value={100}>100</MenuItem>
+                  <MenuItem value={250}>250</MenuItem>
+                  <MenuItem value={500}>All (500)</MenuItem>
+                </Select>
+              </Box>
+            </Box>
 
             <Pagination
               count={totalPages}

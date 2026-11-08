@@ -219,7 +219,7 @@ export const ScreenerPage = ({ candidates = [], onSelectStock }) => {
       </TableContainer>
 
       <TablePagination
-        rowsPerPageOptions={[10, 15, 25, 50]}
+        rowsPerPageOptions={[10, 25, 50, 100, 250, 500]}
         component="div"
         count={filtered.length}
         rowsPerPage={rowsPerPage}

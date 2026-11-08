@@ -305,7 +305,7 @@ def get_stock_news_intelligence(symbol: str, db: Session = Depends(get_db)):
 @router.get("/tri-factor", response_model=TriFactorMatrixResponseSchema)
 def get_tri_factor_matrix(
     alignment: Optional[str] = None,
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(500, ge=1, le=1000),
     db: Session = Depends(get_db)
 ):
     """Returns Tri-Factor Research results synthesizing Technical, Fundamental, and News signals."""

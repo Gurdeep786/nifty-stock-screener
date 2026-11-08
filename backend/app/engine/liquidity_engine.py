@@ -13,9 +13,18 @@ class LiquidityEngine:
     @staticmethod
     def classify_liquidity_tier(avg_turnover_inr: Optional[float]) -> str:
         """Classifies liquidity based on average daily turnover in INR."""
-        if avg_turnover_inr is None or np.isnan(avg_turnover_inr) or np.isinf(avg_turnover_inr):
+        if avg_turnover_inr is None:
             return "UNAVAILABLE"
-        cr = avg_turnover_inr / CRORE_INR
+
+        try:
+            value = float(avg_turnover_inr)
+        except (TypeError, ValueError):
+            return "UNAVAILABLE"
+
+        if not np.isfinite(value):
+            return "UNAVAILABLE"
+
+        cr = value / CRORE_INR
         if cr >= 100.0:
             return "VERY_HIGH"
         if cr >= 25.0:

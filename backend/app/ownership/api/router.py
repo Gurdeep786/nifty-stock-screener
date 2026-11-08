@@ -150,7 +150,7 @@ def get_stock_ownership_dossier(symbol: str, db: Session = Depends(get_db)):
 @router.get("/quad-factor", response_model=QuadFactorMatrixResponseSchema)
 def get_quad_factor_matrix(
     alignment: Optional[str] = None,
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(500, ge=1, le=1000),
     db: Session = Depends(get_db)
 ):
     """Returns Quad-Factor Research Results (Technical + Fundamental + News + Ownership)."""
