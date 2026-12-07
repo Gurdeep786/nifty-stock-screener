@@ -371,7 +371,7 @@ export const Navbar = ({
             onClick={onScan}
             sx={{ fontWeight: 700, textTransform: 'none', whiteSpace: 'nowrap', fontSize: '0.85rem', px: 1.5 }}
           >
-            Run Scan
+            Run Engine
           </Button>
         </Box>
       </Toolbar>

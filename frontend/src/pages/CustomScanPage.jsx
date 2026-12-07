@@ -20,6 +20,9 @@ import {
   MenuItem,
   Paper,
   Select,
+  Switch,
+  Tab,
+  Tabs,
   TextField,
   Tooltip,
   Typography,
@@ -33,9 +36,9 @@ import CloseIcon from '@mui/icons-material/Close';
 import TuneIcon from '@mui/icons-material/Tune';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import RestartAltIcon from '@mui/icons-material/RestartAlt';
+import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import FilterListIcon from '@mui/icons-material/FilterList';
 import {
   CartesianGrid,
   ComposedChart,
@@ -49,25 +52,24 @@ import {
 } from 'recharts';
 import { customScanApi } from '../api/client';
 
-/**
- * Each numeric parameter has an `enabled` checkbox and a default value
- * drawn directly from Manas Arora's 18-video Swing Trading Roadmap and
- * Himanshu Sharma's (EP-74) Momentum Setup video.
- */
-const INITIAL_PARAM_STATE = {
+const INITIAL_PARAMS = {
   universe_limit: 150,
 
-  // Section 1: Price, Volume & Performance (Manas Arora)
+  // 1. Price & Liquidity
   use_min_price: true,
   min_price: 30,
   use_max_price: false,
   max_price: 5000,
-  use_day_chg: false,
-  min_day_change_pct: 3.0,
   use_avg_vol: true,
   min_avg_vol_30d: 200000,
+  use_turnover: false,
+  min_turnover_cr: 7.0,
   use_rvol: false,
   min_rvol_30d: 3.0,
+
+  // 2. Momentum & Performance
+  use_day_chg: false,
+  min_day_change_pct: 3.0,
   use_perf_1m: false,
   min_perf_1m_pct: 10.0,
   use_perf_3m: false,
@@ -76,89 +78,79 @@ const INITIAL_PARAM_STATE = {
   min_rally_4m_pct: 30.0,
   use_max_pullback: false,
   max_pullback_pct: 25.0,
+  use_rs_score: false,
+  min_rs_score: 80,
 
-  // Section 2: Moving Averages, RS, Turnover & VCP (Manas + Himanshu EP-74)
+  // 3. Trend, Moving Averages & Volatility Structure
   above_10_sma: false,
   above_20_sma: false,
   sma_20_rising: false,
   above_21_ema: false,
   above_50_ema: false,
   above_200_ema: false,
-  use_turnover: false,
-  min_turnover_cr: 7.0,
-  use_rs_score: false,
-  min_rs_score: 80,
-  use_purple_dots: false,
-  min_purple_dots_4m: 2,
+  require_vcp_contraction: false,
   use_last_bar_range: false,
   max_last_bar_range_pct: 4.0,
-  require_vcp_contraction: false,
+  use_purple_dots: false,
+  min_purple_dots_4m: 2,
 
-  // Section 3: Entry Signals (EP-74 5 Entries + Manas Entries)
+  // 4. Technical Pattern Signals
   entry_signals: [],
   signal_mode: 'ANY',
 };
 
-const SIGNAL_CATALOG = [
+const PATTERN_TRIGGERS = [
   {
     key: 'STANDARD_BREAKOUT',
     label: 'Standard Breakout',
-    source: 'EP-74',
-    desc: 'Clears 60-day range resistance with expanding volume.',
+    desc: 'Breaks above 60-day range high with expanding relative volume.',
   },
   {
     key: 'PIVOT_BREAKOUT',
-    label: 'Pivot / Low Cheat',
-    source: 'EP-74',
-    desc: 'Breaks tight inside pivot box near 21/50 EMA.',
+    label: 'Inside Pivot Breakout',
+    desc: 'Tight consolidation pivot near 21/50 EMA breaking out before major high.',
   },
   {
     key: 'PULLBACK_EMA',
-    label: '21 / 50 EMA Pullback',
-    source: 'EP-74',
-    desc: 'Pullback resting near rising 21 or 50 EMA with green bounce.',
+    label: 'EMA Pullback Bounce',
+    desc: 'Low-volume pullback resting on rising 21/50 EMA with green reversal.',
   },
   {
     key: 'SHAKEOUT',
-    label: 'Shakeout (Bear Trap)',
-    source: 'EP-74',
-    desc: 'Undercuts 21/50 EMA intraday and reclaims strong close.',
+    label: 'Shakeout Reversal',
+    desc: 'Undercuts short-term EMA support intraday and closes strongly back above.',
   },
   {
     key: 'GAP_UP',
     label: 'Gap-Up Continuation',
-    source: 'EP-74',
-    desc: 'Gap >= 3% holding above gap candle low.',
+    desc: 'Opens with >=3% gap and sustains above gap session low.',
   },
   {
     key: 'STRONG_START',
-    label: 'Strong Start (Open ≈ Low)',
-    source: 'Manas',
-    desc: 'Gap-up + Open within 1% of Low + Close > Prev High.',
+    label: 'Strong Open (Open ≈ Low)',
+    desc: 'Gap-up opening within 1% of session low and closing above prior high.',
   },
   {
     key: 'ONE_MONTH_HIGH',
-    label: '1-Month High',
-    source: 'Manas',
-    desc: 'New 21-trading-day closing high (turnaround scan).',
+    label: '1-Month Closing High',
+    desc: 'Closes at a fresh 21-trading-day high to spot early leadership.',
   },
   {
     key: 'CLIMAX_REVERSAL',
-    label: 'Climax Reversal',
-    source: 'Manas',
-    desc: '4+ consecutive red bars stretched >=15% below 20 SMA.',
+    label: 'Climax Oversold',
+    desc: '4+ consecutive red bars extended >=15% below 20 SMA for bounce watch.',
   },
 ];
 
-const SIGNAL_COLORS = {
-  STANDARD_BREAKOUT: { bg: 'rgba(16,185,129,0.18)', color: '#34D399' },
-  PIVOT_BREAKOUT: { bg: 'rgba(56,189,248,0.18)', color: '#38BDF8' },
-  PULLBACK_EMA: { bg: 'rgba(139,92,246,0.2)', color: '#A78BFA' },
-  SHAKEOUT: { bg: 'rgba(245,158,11,0.18)', color: '#FBBF24' },
-  GAP_UP: { bg: 'rgba(236,72,153,0.18)', color: '#F472B6' },
-  STRONG_START: { bg: 'rgba(16,185,129,0.22)', color: '#10B981' },
-  ONE_MONTH_HIGH: { bg: 'rgba(59,130,246,0.2)', color: '#60A5FA' },
-  CLIMAX_REVERSAL: { bg: 'rgba(249,115,22,0.2)', color: '#FB923C' },
+const SIGNAL_STYLES = {
+  STANDARD_BREAKOUT: { bg: 'rgba(16,185,129,0.16)', color: '#34D399' },
+  PIVOT_BREAKOUT: { bg: 'rgba(56,189,248,0.16)', color: '#38BDF8' },
+  PULLBACK_EMA: { bg: 'rgba(139,92,246,0.18)', color: '#A78BFA' },
+  SHAKEOUT: { bg: 'rgba(245,158,11,0.16)', color: '#FBBF24' },
+  GAP_UP: { bg: 'rgba(236,72,153,0.16)', color: '#F472B6' },
+  STRONG_START: { bg: 'rgba(16,185,129,0.2)', color: '#10B981' },
+  ONE_MONTH_HIGH: { bg: 'rgba(59,130,246,0.18)', color: '#60A5FA' },
+  CLIMAX_REVERSAL: { bg: 'rgba(249,115,22,0.18)', color: '#FB923C' },
 };
 
 const formatVolume = (vol) => {
@@ -168,7 +160,7 @@ const formatVolume = (vol) => {
   return Number(vol).toLocaleString('en-IN');
 };
 
-function ParamCheckRow({ checked, onCheck, label, hint, value, onValueChange, step = 1, unit }) {
+function MetricFilterField({ checked, onCheck, label, value, onChange, step = 1, unit, tooltip }) {
   return (
     <Box
       sx={{
@@ -176,14 +168,15 @@ function ParamCheckRow({ checked, onCheck, label, hint, value, onValueChange, st
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 1,
+        px: 1.1,
         py: 0.55,
-        px: 1,
         borderRadius: 1.5,
-        border: checked ? '1px solid rgba(16,185,129,0.45)' : '1px solid rgba(148,163,184,0.12)',
-        bgcolor: checked ? 'rgba(16,185,129,0.08)' : 'rgba(15,23,42,0.45)',
+        border: checked ? '1px solid rgba(16,185,129,0.4)' : '1px solid rgba(148,163,184,0.1)',
+        bgcolor: checked ? 'rgba(16,185,129,0.06)' : 'rgba(8,14,30,0.45)',
+        transition: 'border-color 0.15s ease',
       }}
     >
-      <Tooltip title={hint || ''} placement="top-start" arrow>
+      <Tooltip title={tooltip || ''} placement="top-start" arrow>
         <FormControlLabel
           sx={{ m: 0, flex: 1, minWidth: 0 }}
           control={
@@ -192,11 +185,15 @@ function ParamCheckRow({ checked, onCheck, label, hint, value, onValueChange, st
               checked={checked}
               onChange={(e) => onCheck(e.target.checked)}
               color="primary"
-              sx={{ p: 0.5, mr: 0.5 }}
+              sx={{ p: 0.4, mr: 0.6 }}
             />
           }
           label={
-            <Typography variant="caption" sx={{ color: checked ? '#F8FAFC' : '#CBD5E1', fontWeight: checked ? 600 : 400 }}>
+            <Typography
+              variant="caption"
+              sx={{ color: checked ? '#F8FAFC' : '#94A3B8', fontWeight: checked ? 600 : 400 }}
+              noWrap
+            >
               {label}
             </Typography>
           }
@@ -208,19 +205,20 @@ function ParamCheckRow({ checked, onCheck, label, hint, value, onValueChange, st
         type="number"
         disabled={!checked}
         value={value}
-        onChange={(e) => onValueChange(e.target.value)}
-        inputProps={{ step, style: { padding: '4px 8px', fontSize: '0.8rem', textAlign: 'right' } }}
+        onChange={(e) => onChange(e.target.value)}
+        inputProps={{ step, style: { padding: '4px 6px', fontSize: '0.79rem', textAlign: 'right' } }}
         sx={{
-          width: 102,
+          width: 96,
           '& .MuiOutlinedInput-root': {
             bgcolor: checked ? '#0B132B' : 'transparent',
+            '& fieldset': { borderColor: checked ? 'rgba(16,185,129,0.35)' : 'rgba(148,163,184,0.15)' },
           },
         }}
         InputProps={
           unit
             ? {
                 endAdornment: (
-                  <Typography variant="caption" sx={{ color: '#64748B', fontSize: '0.7rem', ml: 0.4 }}>
+                  <Typography variant="caption" sx={{ color: '#64748B', fontSize: '0.68rem', ml: 0.3 }}>
                     {unit}
                   </Typography>
                 ),
@@ -234,8 +232,8 @@ function ParamCheckRow({ checked, onCheck, label, hint, value, onValueChange, st
 
 export function CustomScanPage() {
   const [presets, setPresets] = useState([]);
-  const [activePresetId, setActivePresetId] = useState('custom');
-  const [params, setParams] = useState(INITIAL_PARAM_STATE);
+  const [selectedPresetId, setSelectedPresetId] = useState('custom');
+  const [params, setParams] = useState(INITIAL_PARAMS);
   const [builderOpen, setBuilderOpen] = useState(true);
 
   const [hasScanned, setHasScanned] = useState(false);
@@ -243,7 +241,11 @@ export function CustomScanPage() {
   const [error, setError] = useState(null);
   const [scanData, setScanData] = useState(null);
 
-  // Quick Chart Modal state
+  // Scan Rules Playbook Modal
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [rulesTab, setRulesTab] = useState(0);
+
+  // Quick Chart Modal
   const [chartSymbol, setChartSymbol] = useState(null);
   const [chartData, setChartData] = useState([]);
   const [chartLoading, setChartLoading] = useState(false);
@@ -264,12 +266,12 @@ export function CustomScanPage() {
   }, []);
 
   const setField = (key, val) => {
-    setActivePresetId('custom');
+    setSelectedPresetId('custom');
     setParams((prev) => ({ ...prev, [key]: val }));
   };
 
   const toggleSignal = (sigKey) => {
-    setActivePresetId('custom');
+    setSelectedPresetId('custom');
     setParams((prev) => {
       const exists = prev.entry_signals.includes(sigKey);
       return {
@@ -281,10 +283,15 @@ export function CustomScanPage() {
     });
   };
 
-  // Preset ONLY checks/populates the parameters so the user sees them before clicking Scan
-  const selectPresetFields = (preset) => {
+  const applyPresetById = (presetId) => {
+    if (presetId === 'custom') {
+      setSelectedPresetId('custom');
+      return;
+    }
+    const preset = presets.find((x) => x.id === presetId);
+    if (!preset) return;
     const p = preset.params || {};
-    setActivePresetId(preset.id);
+    setSelectedPresetId(preset.id);
     setBuilderOpen(true);
     setParams((prev) => ({
       ...prev,
@@ -327,40 +334,42 @@ export function CustomScanPage() {
     }));
   };
 
-  const clearAllFields = () => {
-    setActivePresetId('custom');
+  const clearAllFilters = () => {
+    setSelectedPresetId('custom');
     setParams({
-      ...INITIAL_PARAM_STATE,
+      ...INITIAL_PARAMS,
       universe_limit: params.universe_limit,
       use_min_price: false,
       use_avg_vol: false,
     });
   };
 
-  const selectedCount = useMemo(() => {
-    const flags = [
-      params.use_min_price,
-      params.use_max_price,
-      params.use_day_chg,
-      params.use_avg_vol,
-      params.use_rvol,
-      params.use_perf_1m,
-      params.use_perf_3m,
-      params.use_rally_4m,
-      params.use_max_pullback,
-      params.use_turnover,
-      params.use_rs_score,
-      params.use_purple_dots,
-      params.use_last_bar_range,
-      params.above_10_sma,
-      params.above_20_sma,
-      params.sma_20_rising,
-      params.above_21_ema,
-      params.above_50_ema,
-      params.above_200_ema,
-      params.require_vcp_contraction,
-    ];
-    return flags.filter(Boolean).length + (params.entry_signals?.length || 0);
+  const activeChips = useMemo(() => {
+    const chips = [];
+    if (params.use_min_price) chips.push({ key: 'use_min_price', label: `Price >= ₹${params.min_price}` });
+    if (params.use_max_price) chips.push({ key: 'use_max_price', label: `Price <= ₹${params.max_price}` });
+    if (params.use_avg_vol) chips.push({ key: 'use_avg_vol', label: `30D Vol >= ${formatVolume(params.min_avg_vol_30d)}` });
+    if (params.use_turnover) chips.push({ key: 'use_turnover', label: `Turnover >= ₹${params.min_turnover_cr} Cr` });
+    if (params.use_rvol) chips.push({ key: 'use_rvol', label: `RVOL >= ${params.min_rvol_30d}x` });
+    if (params.use_day_chg) chips.push({ key: 'use_day_chg', label: `1D >= ${params.min_day_change_pct}%` });
+    if (params.use_perf_1m) chips.push({ key: 'use_perf_1m', label: `1M >= ${params.min_perf_1m_pct}%` });
+    if (params.use_perf_3m) chips.push({ key: 'use_perf_3m', label: `3M >= ${params.min_perf_3m_pct}%` });
+    if (params.use_rally_4m) chips.push({ key: 'use_rally_4m', label: `4M Rally >= ${params.min_rally_4m_pct}%` });
+    if (params.use_max_pullback) chips.push({ key: 'use_max_pullback', label: `Pullback <= ${params.max_pullback_pct}%` });
+    if (params.use_rs_score) chips.push({ key: 'use_rs_score', label: `RS >= ${params.min_rs_score}` });
+    if (params.above_10_sma) chips.push({ key: 'above_10_sma', label: '> 10 SMA' });
+    if (params.above_20_sma) chips.push({ key: 'above_20_sma', label: '> 20 SMA' });
+    if (params.sma_20_rising) chips.push({ key: 'sma_20_rising', label: '20 SMA Rising' });
+    if (params.above_21_ema) chips.push({ key: 'above_21_ema', label: '> 21 EMA' });
+    if (params.above_50_ema) chips.push({ key: 'above_50_ema', label: '> 50 EMA' });
+    if (params.above_200_ema) chips.push({ key: 'above_200_ema', label: '> 200 EMA' });
+    if (params.require_vcp_contraction) chips.push({ key: 'require_vcp_contraction', label: 'VCP Contracting' });
+    if (params.use_last_bar_range) chips.push({ key: 'use_last_bar_range', label: `Bar <= ${params.max_last_bar_range_pct}%` });
+    if (params.use_purple_dots) chips.push({ key: 'use_purple_dots', label: `5%+ Vol Days >= ${params.min_purple_dots_4m}` });
+    (params.entry_signals || []).forEach((sig) => {
+      chips.push({ key: `SIG:${sig}`, label: sig.replace(/_/g, ' ') });
+    });
+    return chips;
   }, [params]);
 
   const buildApiPayload = (forceRefresh = false) => ({
@@ -390,19 +399,19 @@ export function CustomScanPage() {
     signal_mode: params.signal_mode || 'ANY',
   });
 
-  const handleRunScan = async (forceRefresh = false) => {
+  const executeScan = async (forceRefresh = false) => {
     setHasScanned(true);
     setLoading(true);
     setError(null);
     try {
-      const payload = buildApiPayload(forceRefresh);
-      const data = await customScanApi.runCustomScan(payload);
+      const data = await customScanApi.runCustomScan(buildApiPayload(forceRefresh));
       setScanData(data);
+      setBuilderOpen(false);
     } catch (err) {
       setError(
         err?.response?.data?.detail ||
           err?.message ||
-          'Failed to run custom scan. Ensure backend is running on port 8000.'
+          'Failed to run scan. Verify backend is running on port 8000.'
       );
     } finally {
       setLoading(false);
@@ -418,7 +427,7 @@ export function CustomScanPage() {
       const res = await customScanApi.getQuickChart(row.symbol, 120);
       setChartData(res.candles || []);
     } catch (err) {
-      setChartError(err?.response?.data?.detail || 'Failed to load chart candles');
+      setChartError(err?.response?.data?.detail || 'Failed to load daily candles');
       setChartData([]);
     } finally {
       setChartLoading(false);
@@ -442,7 +451,7 @@ export function CustomScanPage() {
       '4M_Rally_%',
       'Pullback_%',
       'RS_Score',
-      'Purple_Dots_4M',
+      'HighVol_5Pct_Days',
       'LastBar_Range_%',
       'VCP',
       'SL_%',
@@ -479,7 +488,7 @@ export function CustomScanPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `nse_swing_scan_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `nse_screener_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -488,7 +497,7 @@ export function CustomScanPage() {
     () => [
       {
         accessorKey: 'symbol',
-        header: 'Stock',
+        header: 'Instrument',
         size: 165,
         Cell: ({ row }) => (
           <Box>
@@ -503,8 +512,8 @@ export function CustomScanPage() {
       },
       {
         accessorKey: 'close',
-        header: 'Close (₹)',
-        size: 105,
+        header: 'Close / Turnover',
+        size: 115,
         muiTableHeadCellProps: { align: 'right' },
         muiTableBodyCellProps: { align: 'right' },
         Cell: ({ row }) => (
@@ -521,7 +530,7 @@ export function CustomScanPage() {
       {
         accessorKey: 'day_change_pct',
         header: '1D %',
-        size: 90,
+        size: 85,
         muiTableHeadCellProps: { align: 'right' },
         muiTableBodyCellProps: { align: 'right' },
         Cell: ({ cell }) => {
@@ -543,7 +552,7 @@ export function CustomScanPage() {
       },
       {
         accessorKey: 'rvol_30d',
-        header: 'Vol / RVOL',
+        header: 'Volume / RVOL',
         size: 125,
         muiTableHeadCellProps: { align: 'right' },
         muiTableBodyCellProps: { align: 'right' },
@@ -563,8 +572,8 @@ export function CustomScanPage() {
       },
       {
         accessorKey: 'perf_1m_pct',
-        header: '1M / 3M %',
-        size: 110,
+        header: '1M / 3M Return',
+        size: 115,
         muiTableHeadCellProps: { align: 'right' },
         muiTableBodyCellProps: { align: 'right' },
         Cell: ({ row }) => (
@@ -615,8 +624,8 @@ export function CustomScanPage() {
       },
       {
         accessorKey: 'rs_score',
-        header: 'RS',
-        size: 75,
+        header: 'RS Rank',
+        size: 80,
         muiTableHeadCellProps: { align: 'center' },
         muiTableBodyCellProps: { align: 'center' },
         Cell: ({ cell }) => {
@@ -642,8 +651,8 @@ export function CustomScanPage() {
         },
       },
       {
-        id: 'structure_dots',
-        header: 'MAs & Dots',
+        id: 'ma_structure',
+        header: 'Trend & VCP',
         size: 155,
         enableSorting: false,
         Cell: ({ row }) => {
@@ -656,7 +665,7 @@ export function CustomScanPage() {
                 sx={{
                   height: 18,
                   fontSize: '0.65rem',
-                  bgcolor: r.above_20_sma ? 'rgba(16,185,129,0.16)' : 'rgba(100,116,139,0.15)',
+                  bgcolor: r.above_20_sma ? 'rgba(16,185,129,0.16)' : 'rgba(100,116,139,0.14)',
                   color: r.above_20_sma ? '#34D399' : '#64748B',
                 }}
               />
@@ -666,7 +675,7 @@ export function CustomScanPage() {
                 sx={{
                   height: 18,
                   fontSize: '0.65rem',
-                  bgcolor: r.above_21_ema ? 'rgba(56,189,248,0.16)' : 'rgba(100,116,139,0.15)',
+                  bgcolor: r.above_21_ema ? 'rgba(56,189,248,0.16)' : 'rgba(100,116,139,0.14)',
                   color: r.above_21_ema ? '#38BDF8' : '#64748B',
                 }}
               />
@@ -676,14 +685,14 @@ export function CustomScanPage() {
                 sx={{
                   height: 18,
                   fontSize: '0.65rem',
-                  bgcolor: r.above_200_ema ? 'rgba(59,130,246,0.18)' : 'rgba(100,116,139,0.15)',
+                  bgcolor: r.above_200_ema ? 'rgba(59,130,246,0.18)' : 'rgba(100,116,139,0.14)',
                   color: r.above_200_ema ? '#60A5FA' : '#64748B',
                 }}
               />
               {r.purple_dots_4m > 0 && (
                 <Chip
                   size="small"
-                  label={`${r.purple_dots_4m} PD`}
+                  label={`${r.purple_dots_4m} HV`}
                   sx={{ height: 18, fontSize: '0.65rem', bgcolor: 'rgba(168,85,247,0.2)', color: '#C084FC' }}
                 />
               )}
@@ -700,15 +709,15 @@ export function CustomScanPage() {
       },
       {
         accessorKey: 'entry_signals',
-        header: 'Entry Signals',
-        size: 195,
+        header: 'Active Patterns',
+        size: 190,
         Cell: ({ cell }) => {
           const list = cell.getValue() || [];
           if (!list.length) return <Typography variant="caption" sx={{ color: '#64748B' }}>—</Typography>;
           return (
             <Box sx={{ display: 'flex', gap: 0.4, flexWrap: 'wrap' }}>
               {list.map((sig) => {
-                const s = SIGNAL_COLORS[sig] || { bg: 'rgba(148,163,184,0.18)', color: '#E2E8F0' };
+                const s = SIGNAL_STYLES[sig] || { bg: 'rgba(148,163,184,0.18)', color: '#E2E8F0' };
                 return (
                   <Chip
                     key={sig}
@@ -724,12 +733,12 @@ export function CustomScanPage() {
       },
       {
         accessorKey: 'suggested_sl_pct',
-        header: 'SL% / Alloc',
+        header: 'Risk / Size',
         size: 100,
         muiTableHeadCellProps: { align: 'right' },
         muiTableBodyCellProps: { align: 'right' },
         Cell: ({ row }) => (
-          <Tooltip title="EP-74 Position Sizing (1% Account Risk): Allocation = 100 / SL%">
+          <Tooltip title="Suggested SL% (LOD) & Position Sizing = 100 / SL% at 1% Account Risk">
             <Box>
               <Typography variant="caption" sx={{ color: '#FBBF24', fontWeight: 700, display: 'block' }}>
                 SL {row.original.suggested_sl_pct.toFixed(1)}%
@@ -748,10 +757,15 @@ export function CustomScanPage() {
   const mkt = scanData?.market_environment;
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.2 }}>
-      {/* Top Page Title + Scan Trigger */}
-      <Box
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      {/* Clean Enterprise Screener Top Toolbar */}
+      <Paper
+        elevation={0}
         sx={{
+          p: 2,
+          bgcolor: '#0E1629',
+          border: '1px solid rgba(148,163,184,0.14)',
+          borderRadius: 2.5,
           display: 'flex',
           flexWrap: 'wrap',
           justifyContent: 'space-between',
@@ -761,10 +775,10 @@ export function CustomScanPage() {
       >
         <Box>
           <Typography variant="h5" sx={{ fontWeight: 700, color: '#F8FAFC', letterSpacing: '-0.02em' }}>
-            Swing Trade Parameter Scanner
+            Equity Screener
           </Typography>
           <Typography variant="body2" sx={{ color: '#94A3B8' }}>
-            Select parameters from Manas Arora &amp; Himanshu Sharma (EP-74), then click Scan Stocks
+            Multi-factor technical, liquidity, momentum &amp; volatility screening across NSE equities
           </Typography>
         </Box>
 
@@ -774,378 +788,485 @@ export function CustomScanPage() {
             value={params.universe_limit}
             onChange={(e) => setField('universe_limit', Number(e.target.value))}
             sx={{
-              minWidth: 155,
+              minWidth: 140,
               bgcolor: '#111A2E',
               color: '#F8FAFC',
               fontSize: '0.82rem',
-              '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(148,163,184,0.24)' },
+              '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(148,163,184,0.22)' },
             }}
           >
-            <MenuItem value={50}>Top 50 Liquid</MenuItem>
-            <MenuItem value={150}>Top 150 Leaders</MenuItem>
-            <MenuItem value={500}>Full NIFTY 500</MenuItem>
+            <MenuItem value={50}>NIFTY 50 Liquid</MenuItem>
+            <MenuItem value={150}>Top 150 Equities</MenuItem>
+            <MenuItem value={500}>NIFTY 500</MenuItem>
           </Select>
 
-          <Tooltip title="Download fresh OHLCV from Yahoo Finance (free)">
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<RefreshIcon />}
-              disabled={loading}
-              onClick={() => handleRunScan(true)}
-              sx={{ borderColor: 'rgba(148,163,184,0.28)', color: '#CBD5E1', textTransform: 'none' }}
-            >
-              Refresh Data
-            </Button>
+          <Select
+            size="small"
+            value={selectedPresetId}
+            onChange={(e) => applyPresetById(e.target.value)}
+            sx={{
+              minWidth: 215,
+              bgcolor: '#111A2E',
+              color: '#F8FAFC',
+              fontSize: '0.82rem',
+              '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(148,163,184,0.22)' },
+            }}
+          >
+            <MenuItem value="custom">Template: Custom Parameters</MenuItem>
+            {presets.map((p) => (
+              <MenuItem key={p.id} value={p.id}>
+                {p.name}
+              </MenuItem>
+            ))}
+          </Select>
+
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<MenuBookOutlinedIcon />}
+            onClick={() => setRulesOpen(true)}
+            sx={{
+              borderColor: 'rgba(56,189,248,0.35)',
+              color: '#38BDF8',
+              textTransform: 'none',
+              fontWeight: 600,
+              px: 1.5,
+            }}
+          >
+            Scan Rules
+          </Button>
+
+          <Tooltip title="Refresh live market quotes from Yahoo Finance">
+            <span>
+              <IconButton
+                size="small"
+                disabled={loading}
+                onClick={() => executeScan(true)}
+                sx={{
+                  border: '1px solid rgba(148,163,184,0.22)',
+                  borderRadius: 1.5,
+                  color: '#CBD5E1',
+                  p: 0.85,
+                }}
+              >
+                <RefreshIcon fontSize="small" />
+              </IconButton>
+            </span>
           </Tooltip>
 
+          {/* SINGLE primary Run Scan action */}
           <Button
             variant="contained"
             color="primary"
             size="medium"
             startIcon={loading ? <CircularProgress size={16} sx={{ color: '#fff' }} /> : <PlayArrowIcon />}
             disabled={loading}
-            onClick={() => handleRunScan(false)}
-            sx={{ fontWeight: 700, px: 2.5, textTransform: 'none' }}
+            onClick={() => executeScan(false)}
+            sx={{ fontWeight: 700, px: 2.6, textTransform: 'none', borderRadius: 1.8 }}
           >
-            {loading ? 'Scanning...' : `Scan Stocks (${selectedCount})`}
+            {loading ? 'Scanning...' : 'Run Scan'}
           </Button>
         </Box>
-      </Box>
+      </Paper>
 
-      {/* Preset Quick-Check Strip (Selects checkboxes; does not auto-submit so user can adjust) */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <Typography variant="caption" sx={{ color: '#94A3B8', fontWeight: 700, mr: 0.5 }}>
-          QUICK PRESETS:
-        </Typography>
-        {presets.map((p) => {
-          const active = activePresetId === p.id;
-          return (
-            <Tooltip key={p.id} title={`${p.author}: ${p.description}`} arrow>
-              <Chip
-                clickable
-                onClick={() => selectPresetFields(p)}
-                label={p.name}
-                size="small"
-                sx={{
-                  fontWeight: active ? 700 : 500,
-                  bgcolor: active ? 'rgba(16, 185, 129, 0.2)' : 'rgba(30, 41, 59, 0.72)',
-                  color: active ? '#34D399' : '#CBD5E1',
-                  border: active ? '1px solid rgba(16, 185, 129, 0.55)' : '1px solid rgba(148,163,184,0.18)',
-                  '&:hover': { bgcolor: 'rgba(16, 185, 129, 0.14)' },
-                }}
-              />
-            </Tooltip>
-          );
-        })}
-        <Chip
-          clickable
-          icon={<RestartAltIcon sx={{ fontSize: '15px !important' }} />}
-          label="Uncheck All"
-          size="small"
-          onClick={clearAllFields}
-          sx={{ bgcolor: 'transparent', color: '#94A3B8', border: '1px dashed rgba(148,163,184,0.28)' }}
-        />
-      </Box>
-
-      {/* Selectable Parameter Checklist Card */}
-      <Card sx={{ bgcolor: '#111A2E', border: '1px solid rgba(148,163,184,0.16)', borderRadius: 2.5 }}>
+      {/* Active Parameters Strip & Expand/Collapse Filter Matrix */}
+      <Card
+        elevation={0}
+        sx={{
+          bgcolor: '#111A2E',
+          border: '1px solid rgba(148,163,184,0.14)',
+          borderRadius: 2.5,
+        }}
+      >
         <Box
-          onClick={() => setBuilderOpen((o) => !o)}
           sx={{
             display: 'flex',
+            flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
-            px: 2.2,
+            gap: 1.5,
+            px: 2,
             py: 1.2,
-            cursor: 'pointer',
-            '&:hover': { bgcolor: 'rgba(255,255,255,0.02)' },
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2 }}>
-            <TuneIcon sx={{ fontSize: 19, color: '#38BDF8' }} />
-            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
-              Select Parameters to Scan
-            </Typography>
-            <Chip
-              size="small"
-              label={`${selectedCount} selected`}
-              sx={{ height: 20, fontSize: '0.72rem', bgcolor: 'rgba(16,185,129,0.16)', color: '#34D399', fontWeight: 700 }}
-            />
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', flex: 1 }}>
+            <Box
+              onClick={() => setBuilderOpen((o) => !o)}
+              sx={{ display: 'flex', alignItems: 'center', gap: 0.8, cursor: 'pointer', mr: 0.5 }}
+            >
+              <TuneIcon sx={{ fontSize: 18, color: '#10B981' }} />
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
+                Parameters
+              </Typography>
+              <Chip
+                size="small"
+                label={activeChips.length}
+                sx={{ height: 20, fontSize: '0.72rem', bgcolor: 'rgba(16,185,129,0.16)', color: '#34D399', fontWeight: 700 }}
+              />
+            </Box>
+
+            {activeChips.map((chip) => (
+              <Chip
+                key={chip.key}
+                size="small"
+                label={chip.label}
+                onDelete={() => {
+                  if (chip.key.startsWith('SIG:')) {
+                    toggleSignal(chip.key.replace('SIG:', ''));
+                  } else {
+                    setField(chip.key, false);
+                  }
+                }}
+                sx={{
+                  height: 24,
+                  fontSize: '0.73rem',
+                  bgcolor: 'rgba(30,41,59,0.85)',
+                  color: '#E2E8F0',
+                  border: '1px solid rgba(148,163,184,0.18)',
+                }}
+              />
+            ))}
+
+            {activeChips.length > 0 && (
+              <Button
+                size="small"
+                onClick={clearAllFilters}
+                sx={{ fontSize: '0.74rem', color: '#94A3B8', textTransform: 'none', minWidth: 0, px: 1 }}
+              >
+                Clear All
+              </Button>
+            )}
           </Box>
-          <IconButton size="small" sx={{ color: '#94A3B8' }}>
-            {builderOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-          </IconButton>
+
+          <Button
+            size="small"
+            endIcon={builderOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+            onClick={() => setBuilderOpen((o) => !o)}
+            sx={{ color: '#CBD5E1', textTransform: 'none', fontWeight: 600 }}
+          >
+            {builderOpen ? 'Hide Filters' : 'Configure Filters'}
+          </Button>
         </Box>
 
         <Collapse in={builderOpen}>
           <Divider sx={{ borderColor: 'rgba(148,163,184,0.12)' }} />
           <CardContent sx={{ p: 2.2 }}>
-            <Grid container spacing={2.5}>
-              {/* Column 1: Manas Arora Price, Volume & Performance */}
-              <Grid item xs={12} md={4}>
-                <Typography variant="caption" sx={{ color: '#38BDF8', fontWeight: 700, display: 'block', mb: 1 }}>
-                  1. PRICE, VOLUME &amp; RALLY (MANAS ARORA)
-                </Typography>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.9 }}>
-                  <ParamCheckRow
+            <Grid container spacing={2}>
+              {/* Card 1: Price & Liquidity */}
+              <Grid item xs={12} md={6} lg={3}>
+                <Box
+                  sx={{
+                    p: 1.5,
+                    height: '100%',
+                    borderRadius: 2,
+                    bgcolor: 'rgba(15,23,42,0.55)',
+                    border: '1px solid rgba(148,163,184,0.1)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 1,
+                  }}
+                >
+                  <Typography variant="caption" sx={{ color: '#38BDF8', fontWeight: 700, letterSpacing: '0.04em' }}>
+                    PRICE &amp; LIQUIDITY
+                  </Typography>
+                  <MetricFilterField
                     checked={params.use_min_price}
                     onCheck={(c) => setField('use_min_price', c)}
                     label="Min Close Price"
-                    hint="Manas Video 3 uses >= ₹30; Himanshu EP-74 uses >= ₹10"
                     value={params.min_price}
-                    onValueChange={(v) => setField('min_price', v)}
+                    onChange={(v) => setField('min_price', v)}
                     unit="₹"
+                    tooltip="Minimum closing price floor to filter out sub-threshold micro stocks."
                   />
-                  <ParamCheckRow
+                  <MetricFilterField
                     checked={params.use_max_price}
                     onCheck={(c) => setField('use_max_price', c)}
                     label="Max Close Price"
-                    hint="Optional upper price ceiling"
                     value={params.max_price}
-                    onValueChange={(v) => setField('max_price', v)}
+                    onChange={(v) => setField('max_price', v)}
                     unit="₹"
+                    tooltip="Optional upper price limit."
                   />
-                  <ParamCheckRow
-                    checked={params.use_day_chg}
-                    onCheck={(c) => setField('use_day_chg', c)}
-                    label="Min Today Gain"
-                    hint="Manas Primary Volume Scan: >= 3%"
-                    value={params.min_day_change_pct}
-                    onValueChange={(v) => setField('min_day_change_pct', v)}
-                    step={0.5}
-                    unit="%"
-                  />
-                  <ParamCheckRow
+                  <MetricFilterField
                     checked={params.use_avg_vol}
                     onCheck={(c) => setField('use_avg_vol', c)}
                     label="30D Avg Volume >="
-                    hint="Manas Video 3 liquidity filter: 200,000 (2 Lakh)"
                     value={params.min_avg_vol_30d}
-                    onValueChange={(v) => setField('min_avg_vol_30d', v)}
+                    onChange={(v) => setField('min_avg_vol_30d', v)}
                     step={50000}
+                    tooltip="Minimum 30-day average daily share volume (e.g. 200,000)."
                   />
-                  <ParamCheckRow
+                  <MetricFilterField
+                    checked={params.use_turnover}
+                    onCheck={(c) => setField('use_turnover', c)}
+                    label="30D Turnover >="
+                    value={params.min_turnover_cr}
+                    onChange={(v) => setField('min_turnover_cr', v)}
+                    unit="Cr"
+                    tooltip="Minimum 30-day average traded value in Crores (e.g. ₹7–10 Cr)."
+                  />
+                  <MetricFilterField
                     checked={params.use_rvol}
                     onCheck={(c) => setField('use_rvol', c)}
-                    label="Relative Vol (RVOL) >="
-                    hint="Today Volume / 30D Avg Volume >= 3x"
+                    label="Relative Volume >="
                     value={params.min_rvol_30d}
-                    onValueChange={(v) => setField('min_rvol_30d', v)}
+                    onChange={(v) => setField('min_rvol_30d', v)}
                     step={0.5}
                     unit="x"
-                  />
-                  <ParamCheckRow
-                    checked={params.use_perf_1m}
-                    onCheck={(c) => setField('use_perf_1m', c)}
-                    label="1-Month Perf >="
-                    hint="Manas Video 3 secondary turnaround scan: >= 10%"
-                    value={params.min_perf_1m_pct}
-                    onValueChange={(v) => setField('min_perf_1m_pct', v)}
-                    unit="%"
-                  />
-                  <ParamCheckRow
-                    checked={params.use_perf_3m}
-                    onCheck={(c) => setField('use_perf_3m', c)}
-                    label="3-Month Perf >="
-                    hint="Manas Video 3 performance scan: >= 30%"
-                    value={params.min_perf_3m_pct}
-                    onValueChange={(v) => setField('min_perf_3m_pct', v)}
-                    unit="%"
-                  />
-                  <ParamCheckRow
-                    checked={params.use_rally_4m}
-                    onCheck={(c) => setField('use_rally_4m', c)}
-                    label="4M Max Rally >="
-                    hint="Minimum prior buying force from 4-month low (>= 30%)"
-                    value={params.min_rally_4m_pct}
-                    onValueChange={(v) => setField('min_rally_4m_pct', v)}
-                    unit="%"
-                  />
-                  <ParamCheckRow
-                    checked={params.use_max_pullback}
-                    onCheck={(c) => setField('use_max_pullback', c)}
-                    label="Max Pullback <="
-                    hint="Controlled correction depth from 4M high (<= 25%)"
-                    value={params.max_pullback_pct}
-                    onValueChange={(v) => setField('max_pullback_pct', v)}
-                    unit="%"
+                    tooltip="Today's volume divided by 30-day average volume."
                   />
                 </Box>
               </Grid>
 
-              {/* Column 2: Trend, RS, Turnover, Purple Dots & VCP */}
-              <Grid item xs={12} md={4}>
-                <Typography variant="caption" sx={{ color: '#10B981', fontWeight: 700, display: 'block', mb: 1 }}>
-                  2. TREND, VCP &amp; RS (MANAS + EP-74)
-                </Typography>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.9 }}>
-                  <ParamCheckRow
-                    checked={params.use_turnover}
-                    onCheck={(c) => setField('use_turnover', c)}
-                    label="30D Turnover >="
-                    hint="Himanshu EP-74 institutional liquidity filter: >= ₹7 Cr or ₹10 Cr"
-                    value={params.min_turnover_cr}
-                    onValueChange={(v) => setField('min_turnover_cr', v)}
-                    step={1}
-                    unit="Cr"
-                  />
-                  <ParamCheckRow
-                    checked={params.use_rs_score}
-                    onCheck={(c) => setField('use_rs_score', c)}
-                    label="RS Rank (1-99) >="
-                    hint="Himanshu EP-74 Relative Strength ranking: >= 80"
-                    value={params.min_rs_score}
-                    onValueChange={(v) => setField('min_rs_score', v)}
-                  />
-                  <ParamCheckRow
-                    checked={params.use_purple_dots}
-                    onCheck={(c) => setField('use_purple_dots', c)}
-                    label="Purple Dots (4M) >="
-                    hint="Manas Video 2: Days with >=5% move & >=5L volume"
-                    value={params.min_purple_dots_4m}
-                    onValueChange={(v) => setField('min_purple_dots_4m', v)}
-                  />
-                  <ParamCheckRow
-                    checked={params.use_last_bar_range}
-                    onCheck={(c) => setField('use_last_bar_range', c)}
-                    label="Tight Last Bar <="
-                    hint="Manas Video 4 VCP quality: last bar range <= 3% or 4%"
-                    value={params.max_last_bar_range_pct}
-                    onValueChange={(v) => setField('max_last_bar_range_pct', v)}
+              {/* Card 2: Momentum & Relative Strength */}
+              <Grid item xs={12} md={6} lg={3}>
+                <Box
+                  sx={{
+                    p: 1.5,
+                    height: '100%',
+                    borderRadius: 2,
+                    bgcolor: 'rgba(15,23,42,0.55)',
+                    border: '1px solid rgba(148,163,184,0.1)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 1,
+                  }}
+                >
+                  <Typography variant="caption" sx={{ color: '#10B981', fontWeight: 700, letterSpacing: '0.04em' }}>
+                    MOMENTUM &amp; PERFORMANCE
+                  </Typography>
+                  <MetricFilterField
+                    checked={params.use_day_chg}
+                    onCheck={(c) => setField('use_day_chg', c)}
+                    label="Day Change >="
+                    value={params.min_day_change_pct}
+                    onChange={(v) => setField('min_day_change_pct', v)}
                     step={0.5}
                     unit="%"
+                    tooltip="Minimum single-day percentage gain."
                   />
+                  <MetricFilterField
+                    checked={params.use_perf_1m}
+                    onCheck={(c) => setField('use_perf_1m', c)}
+                    label="1M Return >="
+                    value={params.min_perf_1m_pct}
+                    onChange={(v) => setField('min_perf_1m_pct', v)}
+                    unit="%"
+                    tooltip="1-month (~21 trading days) price return."
+                  />
+                  <MetricFilterField
+                    checked={params.use_perf_3m}
+                    onCheck={(c) => setField('use_perf_3m', c)}
+                    label="3M Return >="
+                    value={params.min_perf_3m_pct}
+                    onChange={(v) => setField('min_perf_3m_pct', v)}
+                    unit="%"
+                    tooltip="3-month (~63 trading days) price return."
+                  />
+                  <MetricFilterField
+                    checked={params.use_rally_4m}
+                    onCheck={(c) => setField('use_rally_4m', c)}
+                    label="4M Swing Rally >="
+                    value={params.min_rally_4m_pct}
+                    onChange={(v) => setField('min_rally_4m_pct', v)}
+                    unit="%"
+                    tooltip="Minimum rally from 4-month low to subsequent peak."
+                  />
+                  <MetricFilterField
+                    checked={params.use_max_pullback}
+                    onCheck={(c) => setField('use_max_pullback', c)}
+                    label="Max Pullback <="
+                    value={params.max_pullback_pct}
+                    onChange={(v) => setField('max_pullback_pct', v)}
+                    unit="%"
+                    tooltip="Maximum drawdown allowed from 4-month high."
+                  />
+                  <MetricFilterField
+                    checked={params.use_rs_score}
+                    onCheck={(c) => setField('use_rs_score', c)}
+                    label="RS Rank (1–99) >="
+                    value={params.min_rs_score}
+                    onChange={(v) => setField('min_rs_score', v)}
+                    tooltip="Universe percentile Relative Strength rank (weighted 1M + 3M)."
+                  />
+                </Box>
+              </Grid>
 
-                  <Divider sx={{ my: 0.4, borderColor: 'rgba(148,163,184,0.12)' }} />
+              {/* Card 3: Moving Averages & Volatility */}
+              <Grid item xs={12} md={6} lg={3}>
+                <Box
+                  sx={{
+                    p: 1.5,
+                    height: '100%',
+                    borderRadius: 2,
+                    bgcolor: 'rgba(15,23,42,0.55)',
+                    border: '1px solid rgba(148,163,184,0.1)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 1,
+                  }}
+                >
+                  <Typography variant="caption" sx={{ color: '#A78BFA', fontWeight: 700, letterSpacing: '0.04em' }}>
+                    TREND &amp; VOLATILITY STRUCTURE
+                  </Typography>
 
                   <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.7 }}>
                     {[
-                      ['above_10_sma', 'Above 10 SMA'],
-                      ['above_20_sma', 'Above 20 SMA'],
+                      ['above_10_sma', '> 10 SMA'],
+                      ['above_20_sma', '> 20 SMA'],
                       ['sma_20_rising', '20 SMA Rising'],
-                      ['above_21_ema', 'Above 21 EMA'],
-                      ['above_50_ema', 'Above 50 EMA'],
-                      ['above_200_ema', 'Above 200 EMA'],
-                      ['require_vcp_contraction', 'VCP Tight Base'],
-                    ].map(([key, label]) => {
-                      const active = Boolean(params[key]);
+                      ['above_21_ema', '> 21 EMA'],
+                      ['above_50_ema', '> 50 EMA'],
+                      ['above_200_ema', '> 200 EMA'],
+                    ].map(([key, label]) => (
+                      <FormControlLabel
+                        key={key}
+                        sx={{
+                          m: 0,
+                          px: 0.8,
+                          py: 0.25,
+                          borderRadius: 1.2,
+                          border: params[key]
+                            ? '1px solid rgba(16,185,129,0.4)'
+                            : '1px solid rgba(148,163,184,0.1)',
+                          bgcolor: params[key] ? 'rgba(16,185,129,0.06)' : 'rgba(8,14,30,0.45)',
+                        }}
+                        control={
+                          <Switch
+                            size="small"
+                            checked={Boolean(params[key])}
+                            onChange={(e) => setField(key, e.target.checked)}
+                          />
+                        }
+                        label={
+                          <Typography variant="caption" sx={{ color: params[key] ? '#F8FAFC' : '#94A3B8' }}>
+                            {label}
+                          </Typography>
+                        }
+                      />
+                    ))}
+                  </Box>
+
+                  <FormControlLabel
+                    sx={{
+                      m: 0,
+                      px: 1,
+                      py: 0.35,
+                      borderRadius: 1.5,
+                      border: params.require_vcp_contraction
+                        ? '1px solid rgba(16,185,129,0.4)'
+                        : '1px solid rgba(148,163,184,0.1)',
+                      bgcolor: params.require_vcp_contraction
+                        ? 'rgba(16,185,129,0.06)'
+                        : 'rgba(8,14,30,0.45)',
+                    }}
+                    control={
+                      <Switch
+                        size="small"
+                        checked={Boolean(params.require_vcp_contraction)}
+                        onChange={(e) => setField('require_vcp_contraction', e.target.checked)}
+                      />
+                    }
+                    label={
+                      <Typography variant="caption" sx={{ color: params.require_vcp_contraction ? '#F8FAFC' : '#94A3B8', fontWeight: 600 }}>
+                        VCP Volatility Contraction
+                      </Typography>
+                    }
+                  />
+
+                  <MetricFilterField
+                    checked={params.use_last_bar_range}
+                    onCheck={(c) => setField('use_last_bar_range', c)}
+                    label="Last Bar Range <="
+                    value={params.max_last_bar_range_pct}
+                    onChange={(v) => setField('max_last_bar_range_pct', v)}
+                    step={0.5}
+                    unit="%"
+                    tooltip="Tightness filter: last daily candle range <= threshold."
+                  />
+                  <MetricFilterField
+                    checked={params.use_purple_dots}
+                    onCheck={(c) => setField('use_purple_dots', c)}
+                    label="5%+ Vol Days (4M) >="
+                    value={params.min_purple_dots_4m}
+                    onChange={(v) => setField('min_purple_dots_4m', v)}
+                    tooltip="Count of sessions in last 4M with >=5% price move on >=5L shares."
+                  />
+                </Box>
+              </Grid>
+
+              {/* Card 4: Pattern & Entry Triggers */}
+              <Grid item xs={12} md={6} lg={3}>
+                <Box
+                  sx={{
+                    p: 1.5,
+                    height: '100%',
+                    borderRadius: 2,
+                    bgcolor: 'rgba(15,23,42,0.55)',
+                    border: '1px solid rgba(148,163,184,0.1)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 0.9,
+                  }}
+                >
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Typography variant="caption" sx={{ color: '#F59E0B', fontWeight: 700, letterSpacing: '0.04em' }}>
+                      ENTRY PATTERNS
+                    </Typography>
+                    <Select
+                      size="small"
+                      value={params.signal_mode}
+                      onChange={(e) => setField('signal_mode', e.target.value)}
+                      sx={{ fontSize: '0.72rem', height: 24, minWidth: 96 }}
+                    >
+                      <MenuItem value="ANY">Match ANY</MenuItem>
+                      <MenuItem value="ALL">Match ALL</MenuItem>
+                    </Select>
+                  </Box>
+
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.6 }}>
+                    {PATTERN_TRIGGERS.map((sig) => {
+                      const active = params.entry_signals.includes(sig.key);
                       return (
-                        <FormControlLabel
-                          key={key}
-                          sx={{
-                            m: 0,
-                            px: 0.8,
-                            py: 0.2,
-                            borderRadius: 1.2,
-                            border: active
-                              ? '1px solid rgba(16,185,129,0.45)'
-                              : '1px solid rgba(148,163,184,0.12)',
-                            bgcolor: active ? 'rgba(16,185,129,0.08)' : 'rgba(15,23,42,0.45)',
-                          }}
-                          control={
+                        <Tooltip key={sig.key} title={sig.desc} placement="left" arrow>
+                          <Box
+                            onClick={() => toggleSignal(sig.key)}
+                            sx={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 0.6,
+                              px: 0.9,
+                              py: 0.4,
+                              borderRadius: 1.3,
+                              cursor: 'pointer',
+                              border: active
+                                ? '1px solid rgba(16,185,129,0.45)'
+                                : '1px solid rgba(148,163,184,0.1)',
+                              bgcolor: active ? 'rgba(16,185,129,0.08)' : 'rgba(8,14,30,0.45)',
+                              '&:hover': { borderColor: 'rgba(56,189,248,0.4)' },
+                            }}
+                          >
                             <Checkbox
                               size="small"
                               checked={active}
-                              onChange={(e) => setField(key, e.target.checked)}
-                              sx={{ p: 0.4, mr: 0.4 }}
+                              sx={{ p: 0.25 }}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={() => toggleSignal(sig.key)}
                             />
-                          }
-                          label={<Typography variant="caption" sx={{ color: active ? '#F8FAFC' : '#CBD5E1' }}>{label}</Typography>}
-                        />
+                            <Typography
+                              variant="caption"
+                              sx={{ color: active ? '#34D399' : '#CBD5E1', fontWeight: active ? 600 : 400 }}
+                            >
+                              {sig.label}
+                            </Typography>
+                          </Box>
+                        </Tooltip>
                       );
                     })}
                   </Box>
                 </Box>
               </Grid>
-
-              {/* Column 3: Entry Patterns (EP-74 5 Methods + Manas Entries) */}
-              <Grid item xs={12} md={4}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                  <Typography variant="caption" sx={{ color: '#F59E0B', fontWeight: 700 }}>
-                    3. ENTRY SETUPS (OPTIONAL)
-                  </Typography>
-                  <Select
-                    size="small"
-                    value={params.signal_mode}
-                    onChange={(e) => setField('signal_mode', e.target.value)}
-                    sx={{ fontSize: '0.73rem', height: 26, minWidth: 115 }}
-                  >
-                    <MenuItem value="ANY">Match ANY</MenuItem>
-                    <MenuItem value="ALL">Match ALL</MenuItem>
-                  </Select>
-                </Box>
-
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.7 }}>
-                  {SIGNAL_CATALOG.map((sig) => {
-                    const checked = params.entry_signals.includes(sig.key);
-                    return (
-                      <Tooltip key={sig.key} title={sig.desc} placement="left" arrow>
-                        <Box
-                          onClick={() => toggleSignal(sig.key)}
-                          sx={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            px: 1,
-                            py: 0.45,
-                            borderRadius: 1.5,
-                            cursor: 'pointer',
-                            border: checked
-                              ? '1px solid rgba(16,185,129,0.55)'
-                              : '1px solid rgba(148,163,184,0.12)',
-                            bgcolor: checked ? 'rgba(16,185,129,0.1)' : 'rgba(15,23,42,0.45)',
-                            '&:hover': { borderColor: 'rgba(56,189,248,0.45)' },
-                          }}
-                        >
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
-                            <Checkbox
-                              size="small"
-                              checked={checked}
-                              sx={{ p: 0.35 }}
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={() => toggleSignal(sig.key)}
-                            />
-                            <Typography variant="caption" sx={{ color: checked ? '#34D399' : '#E2E8F0', fontWeight: checked ? 700 : 500 }}>
-                              {sig.label}
-                            </Typography>
-                          </Box>
-                          <Chip
-                            size="small"
-                            label={sig.source}
-                            sx={{ height: 18, fontSize: '0.65rem', bgcolor: 'rgba(148,163,184,0.15)', color: '#CBD5E1' }}
-                          />
-                        </Box>
-                      </Tooltip>
-                    );
-                  })}
-                </Box>
-              </Grid>
             </Grid>
-
-            <Divider sx={{ my: 2, borderColor: 'rgba(148,163,184,0.12)' }} />
-
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
-              <Typography variant="caption" sx={{ color: '#94A3B8' }}>
-                Tip: Pick parameters above (or click a Quick Preset), then press <strong>Scan Stocks</strong> to populate the Material React Table below.
-              </Typography>
-              <Box sx={{ display: 'flex', gap: 1.5 }}>
-                <Button size="small" onClick={clearAllFields} sx={{ color: '#94A3B8', textTransform: 'none' }}>
-                  Uncheck All
-                </Button>
-                <Button
-                  variant="contained"
-                  color="primary"
-                  size="medium"
-                  startIcon={loading ? <CircularProgress size={16} sx={{ color: '#fff' }} /> : <PlayArrowIcon />}
-                  disabled={loading}
-                  onClick={() => handleRunScan(false)}
-                  sx={{ fontWeight: 700, px: 3, textTransform: 'none' }}
-                >
-                  {loading ? 'Scanning...' : 'Scan Stocks'}
-                </Button>
-              </Box>
-            </Box>
           </CardContent>
         </Collapse>
       </Card>
@@ -1158,37 +1279,31 @@ export function CustomScanPage() {
         </Alert>
       )}
 
-      {/* Pre-Scan Prompt State */}
+      {/* Pre-Scan Empty Workspace (NO duplicate Scan button) */}
       {!hasScanned && !loading && (
         <Paper
+          elevation={0}
           sx={{
-            p: 4,
+            py: 5,
+            px: 3,
             textAlign: 'center',
-            bgcolor: 'rgba(17, 26, 46, 0.7)',
-            border: '1px dashed rgba(56,189,248,0.35)',
+            bgcolor: 'rgba(14, 22, 41, 0.65)',
+            border: '1px dashed rgba(148,163,184,0.22)',
             borderRadius: 2.5,
           }}
         >
-          <CheckCircleOutlineIcon sx={{ fontSize: 38, color: '#10B981', mb: 1 }} />
+          <FilterListIcon sx={{ fontSize: 36, color: '#38BDF8', mb: 1 }} />
           <Typography variant="h6" sx={{ fontWeight: 700, color: '#F8FAFC', mb: 0.5 }}>
-            Ready to Scan
+            Configure Your Screener Criteria
           </Typography>
-          <Typography variant="body2" sx={{ color: '#94A3B8', maxWidth: 560, mx: 'auto', mb: 2 }}>
-            Check the video parameters you want above (currently <strong>{selectedCount}</strong> active), then click{' '}
-            <strong>Scan Stocks</strong> to view matching NSE stocks in the Material React Table.
+          <Typography variant="body2" sx={{ color: '#94A3B8', maxWidth: 560, mx: 'auto' }}>
+            Select your filters above, pick a template, or open <strong>Scan Rules</strong> to review video playbooks — then click{' '}
+            <strong>Run Scan</strong> in the top-right toolbar.
           </Typography>
-          <Button
-            variant="contained"
-            startIcon={<PlayArrowIcon />}
-            onClick={() => handleRunScan(false)}
-            sx={{ fontWeight: 700, px: 3, textTransform: 'none' }}
-          >
-            Scan Stocks Now
-          </Button>
         </Paper>
       )}
 
-      {/* Market Environment Bar + Material React Table Results */}
+      {/* Market Environment Strip & MaterialReactTable */}
       {hasScanned && scanData && (
         <>
           {mkt && (
@@ -1199,25 +1314,25 @@ export function CustomScanPage() {
                 alignItems: 'center',
                 gap: 2,
                 px: 2,
-                py: 1.2,
+                py: 1.1,
                 borderRadius: 2,
-                bgcolor: 'rgba(17, 26, 46, 0.85)',
+                bgcolor: 'rgba(14, 22, 41, 0.9)',
                 border: '1px solid rgba(148,163,184,0.14)',
               }}
             >
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <TrendingUpIcon sx={{ fontSize: 18, color: mkt.index_above_20_sma ? '#10B981' : '#F59E0B' }} />
                 <Typography variant="caption" sx={{ color: '#94A3B8', fontWeight: 600 }}>
-                  MARKET HEALTH ({mkt.index_name}):
+                  MARKET BREADTH ({mkt.index_name}):
                 </Typography>
                 <Chip
                   size="small"
                   label={
                     mkt.index_close
                       ? `${mkt.index_close} vs 20 SMA (${mkt.index_sma_20}) • ${
-                          mkt.index_above_20_sma ? 'GREEN LIGHT' : 'CAUTION'
+                          mkt.index_above_20_sma ? 'RISK-ON' : 'CAUTION'
                         }`
-                      : 'Breadth Mode'
+                      : 'Breadth Active'
                   }
                   sx={{
                     height: 22,
@@ -1228,15 +1343,15 @@ export function CustomScanPage() {
                   }}
                 />
               </Box>
-              <Divider orientation="vertical" flexItem sx={{ borderColor: 'rgba(148,163,184,0.15)' }} />
+              <Divider orientation="vertical" flexItem sx={{ borderColor: 'rgba(148,163,184,0.14)' }} />
               <Typography variant="caption" sx={{ color: '#CBD5E1' }}>
-                Above 20 SMA: <strong style={{ color: '#38BDF8' }}>{mkt.pct_above_20_sma}%</strong>
+                &gt; 20 SMA: <strong style={{ color: '#38BDF8' }}>{mkt.pct_above_20_sma}%</strong>
               </Typography>
               <Typography variant="caption" sx={{ color: '#CBD5E1' }}>
-                Above 200 EMA: <strong style={{ color: '#10B981' }}>{mkt.pct_above_200_ema}%</strong>
+                &gt; 200 EMA: <strong style={{ color: '#10B981' }}>{mkt.pct_above_200_ema}%</strong>
               </Typography>
               <Typography variant="caption" sx={{ color: '#94A3B8', ml: 'auto' }}>
-                As of {mkt.as_of_date} • {scanData.from_cache ? `Cached (${scanData.cache_age_minutes}m ago)` : 'Fresh yfinance'}
+                Data as of {mkt.as_of_date} • {scanData.from_cache ? `Cached (${scanData.cache_age_minutes}m ago)` : 'Live Sync'}
               </Typography>
             </Box>
           )}
@@ -1257,7 +1372,7 @@ export function CustomScanPage() {
               elevation: 0,
               sx: {
                 bgcolor: '#111A2E',
-                border: '1px solid rgba(148,163,184,0.16)',
+                border: '1px solid rgba(148,163,184,0.14)',
                 borderRadius: 2.5,
                 overflow: 'hidden',
               },
@@ -1286,7 +1401,7 @@ export function CustomScanPage() {
             renderTopToolbarCustomActions={() => (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pl: 0.5 }}>
                 <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
-                  Scan Results
+                  Screener Results
                 </Typography>
                 <Chip
                   size="small"
@@ -1299,14 +1414,14 @@ export function CustomScanPage() {
                   startIcon={<DownloadIcon />}
                   disabled={!scanData.results?.length}
                   onClick={handleExportCsv}
-                  sx={{ borderColor: 'rgba(148,163,184,0.28)', color: '#CBD5E1', textTransform: 'none' }}
+                  sx={{ borderColor: 'rgba(148,163,184,0.25)', color: '#CBD5E1', textTransform: 'none' }}
                 >
                   Export CSV
                 </Button>
               </Box>
             )}
             renderRowActions={({ row }) => (
-              <Tooltip title="View Chart & Moving Averages">
+              <Tooltip title="Inspect Chart & Moving Averages">
                 <IconButton
                   size="small"
                   onClick={() => openQuickChart(row.original)}
@@ -1320,7 +1435,197 @@ export function CustomScanPage() {
         </>
       )}
 
-      {/* Quick Chart Inspection Modal */}
+      {/* Dedicated Scan Rules & Video Playbooks Modal */}
+      <Dialog
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        maxWidth="md"
+        fullWidth
+        PaperProps={{
+          sx: {
+            bgcolor: '#0F172A',
+            border: '1px solid rgba(148,163,184,0.2)',
+            borderRadius: 2.5,
+          },
+        }}
+      >
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <MenuBookOutlinedIcon sx={{ color: '#38BDF8' }} />
+            <Typography variant="h6" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
+              Scan Rules &amp; Strategy Playbooks
+            </Typography>
+          </Box>
+          <IconButton onClick={() => setRulesOpen(false)} sx={{ color: '#94A3B8' }}>
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
+
+        <Tabs
+          value={rulesTab}
+          onChange={(_, v) => setRulesTab(v)}
+          sx={{ px: 3, borderBottom: '1px solid rgba(148,163,184,0.14)' }}
+        >
+          <Tab label="Manas Arora (Swing Roadmap)" sx={{ textTransform: 'none', fontWeight: 600 }} />
+          <Tab label="Himanshu Sharma (EP-74)" sx={{ textTransform: 'none', fontWeight: 600 }} />
+          <Tab label="Quantitative Formulas" sx={{ textTransform: 'none', fontWeight: 600 }} />
+        </Tabs>
+
+        <DialogContent sx={{ pt: 2.5 }}>
+          {rulesTab === 0 && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Paper sx={{ p: 2, bgcolor: '#111A2E', border: '1px solid rgba(148,163,184,0.14)', borderRadius: 2 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#34D399' }}>
+                    1. Primary Daily Volume Scan (90% Core Workflow)
+                  </Typography>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => {
+                      applyPresetById('volume_surge');
+                      setRulesOpen(false);
+                    }}
+                    sx={{ textTransform: 'none' }}
+                  >
+                    Load Rules
+                  </Button>
+                </Box>
+                <Typography variant="body2" sx={{ color: '#CBD5E1' }}>
+                  NSE Cash Stocks only • Price &gt;= ₹30 • Today Gain &gt;= 3% • 30D Avg Volume &gt;= 2,00,000 (2L) • Relative Volume (Today / 30D Avg) &gt;= 3x.
+                </Typography>
+              </Paper>
+
+              <Paper sx={{ p: 2, bgcolor: '#111A2E', border: '1px solid rgba(148,163,184,0.14)', borderRadius: 2 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#38BDF8' }}>
+                    2. 4M Momentum + VCP Tight Consolidation
+                  </Typography>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => {
+                      applyPresetById('vcp_tight_base');
+                      setRulesOpen(false);
+                    }}
+                    sx={{ textTransform: 'none' }}
+                  >
+                    Load Rules
+                  </Button>
+                </Box>
+                <Typography variant="body2" sx={{ color: '#CBD5E1' }}>
+                  Up &gt;= 30% over last 4 months • Controlled pullback &lt;= 25% • Above rising 20 SMA • High-volume expansion days (&gt;=5% on &gt;=5L vol) • Volatility contraction with drying volume and tight final candle (&lt;= 4%).
+                </Typography>
+              </Paper>
+
+              <Paper sx={{ p: 2, bgcolor: '#111A2E', border: '1px solid rgba(148,163,184,0.14)', borderRadius: 2 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#FBBF24' }}>
+                    3. Secondary Turnaround &amp; Reversal Scans
+                  </Typography>
+                  <Box sx={{ display: 'flex', gap: 1 }}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => {
+                        applyPresetById('one_month_breakout');
+                        setRulesOpen(false);
+                      }}
+                      sx={{ textTransform: 'none' }}
+                    >
+                      1M High
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => {
+                        applyPresetById('climax_mean_reversion');
+                        setRulesOpen(false);
+                      }}
+                      sx={{ textTransform: 'none' }}
+                    >
+                      Climax Reversal
+                    </Button>
+                  </Box>
+                </Box>
+                <Typography variant="body2" sx={{ color: '#CBD5E1' }}>
+                  • <strong>1M High / Early Turnaround:</strong> Fresh 21-day high or 1M Return &gt;= 10% to spot leaders early in weak markets.<br />
+                  • <strong>Strong Start Entry:</strong> Gap-up + Open within 1% of session Low + Close above prior High.<br />
+                  • <strong>Climax Reversal:</strong> 4+ consecutive red bars stretched &gt;= 15% below 20 SMA.<br />
+                  • <strong>Risk &amp; Exit:</strong> Move SL to breakeven at +7–8%; trail with 20 SMA (tighten to 10 SMA above +35–40%); verify NIFTY MIDCAP 50 is above 20 SMA.
+                </Typography>
+              </Paper>
+            </Box>
+          )}
+
+          {rulesTab === 1 && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Paper sx={{ p: 2, bgcolor: '#111A2E', border: '1px solid rgba(148,163,184,0.14)', borderRadius: 2 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#34D399' }}>
+                    1. Institutional Liquidity &amp; High RS Trend Baseline
+                  </Typography>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => {
+                      applyPresetById('high_rs_leaders');
+                      setRulesOpen(false);
+                    }}
+                    sx={{ textTransform: 'none' }}
+                  >
+                    Load Rules
+                  </Button>
+                </Box>
+                <Typography variant="body2" sx={{ color: '#CBD5E1' }}>
+                  Price &gt;= ₹10 • 30D Average Daily Turnover &gt;= ₹7–10 Cr • Price above rising 21 EMA, 50 EMA, and 200 EMA • Relative Strength (RS) Rank &gt;= 80 (top quintile leaders).
+                </Typography>
+              </Paper>
+
+              <Paper sx={{ p: 2, bgcolor: '#111A2E', border: '1px solid rgba(148,163,184,0.14)', borderRadius: 2 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#38BDF8' }}>
+                    2. Five Entry Setups (EP-74 Playbook)
+                  </Typography>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => {
+                      applyPresetById('active_entry_setups');
+                      setRulesOpen(false);
+                    }}
+                    sx={{ textTransform: 'none' }}
+                  >
+                    Load Rules
+                  </Button>
+                </Box>
+                <Typography variant="body2" sx={{ color: '#CBD5E1', lineHeight: 1.7 }}>
+                  1. <strong>Standard Breakout:</strong> Clears 60-day range high with strong relative volume.<br />
+                  2. <strong>Pivot Breakout (Low Cheat):</strong> Tight inside consolidation box near 21/50 EMA breaking upward.<br />
+                  3. <strong>EMA Pullback:</strong> Controlled low-volume pullback holding near rising 21 or 50 EMA.<br />
+                  4. <strong>Shakeout (Bear Trap):</strong> Brief undercut below EMA support followed by strong close back above.<br />
+                  5. <strong>Gap-Up Entry:</strong> High-momentum gap &gt;= 3% holding above gap candle low.<br />
+                  • <strong>Position Sizing Rule:</strong> Portfolio Capital Allocation % = <code>100 / SL%</code> (at 1% risk per trade).
+                </Typography>
+              </Paper>
+            </Box>
+          )}
+
+          {rulesTab === 2 && (
+            <Paper sx={{ p: 2.2, bgcolor: '#111A2E', border: '1px solid rgba(148,163,184,0.14)', borderRadius: 2 }}>
+              <Typography variant="body2" sx={{ color: '#CBD5E1', lineHeight: 1.8 }}>
+                • <strong>Relative Volume (RVOL):</strong> Latest session volume divided by trailing 30-day average volume.<br />
+                • <strong>RS Rank (1–99):</strong> Percentile rank across the scanned NSE universe using weighted 3-month (60%) + 1-month (40%) returns.<br />
+                • <strong>4M Rally &amp; Pullback:</strong> Low-to-subsequent-peak % rally inside the last ~85 trading days, and current % distance below the 85-day high.<br />
+                • <strong>VCP Tightness:</strong> Last 3-session average range contracting below 75% of prior 5-session range (or narrow inside bar on drying volume).<br />
+                • <strong>Market Breadth Check:</strong> Compares <code>^NSEMDCP50</code> vs its 20 SMA and measures % of scanned equities holding above 20 SMA and 200 EMA.
+              </Typography>
+            </Paper>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Quick Chart Modal */}
       <Dialog
         open={Boolean(chartSymbol)}
         onClose={() => setChartSymbol(null)}
@@ -1341,9 +1646,7 @@ export function CustomScanPage() {
             </Typography>
             {selectedStockMeta && (
               <Typography variant="caption" sx={{ color: '#94A3B8' }}>
-                {selectedStockMeta.company_name} • Close ₹{selectedStockMeta.close} • RS{' '}
-                {selectedStockMeta.rs_score} • 4M Rally +{selectedStockMeta.rally_4m_pct}% • SL{' '}
-                {selectedStockMeta.suggested_sl_pct}% (Alloc {selectedStockMeta.pos_size_1pct_risk}% at 1% risk)
+                {selectedStockMeta.company_name} • Close ₹{selectedStockMeta.close} • RS {selectedStockMeta.rs_score} • 4M Rally +{selectedStockMeta.rally_4m_pct}% • SL {selectedStockMeta.suggested_sl_pct}% ({selectedStockMeta.pos_size_1pct_risk}% alloc)
               </Typography>
             )}
           </Box>
@@ -1380,43 +1683,10 @@ export function CustomScanPage() {
                       }}
                     />
                     <Legend />
-                    <Line
-                      yAxisId="price"
-                      type="monotone"
-                      dataKey="close"
-                      name="Close"
-                      stroke="#F8FAFC"
-                      strokeWidth={2}
-                      dot={false}
-                    />
-                    <Line
-                      yAxisId="price"
-                      type="monotone"
-                      dataKey="sma20"
-                      name="20 SMA (Manas)"
-                      stroke="#10B981"
-                      strokeWidth={1.6}
-                      dot={false}
-                    />
-                    <Line
-                      yAxisId="price"
-                      type="monotone"
-                      dataKey="ema21"
-                      name="21 EMA (EP-74)"
-                      stroke="#38BDF8"
-                      strokeWidth={1.4}
-                      strokeDasharray="4 2"
-                      dot={false}
-                    />
-                    <Line
-                      yAxisId="price"
-                      type="monotone"
-                      dataKey="ema50"
-                      name="50 EMA (EP-74)"
-                      stroke="#F59E0B"
-                      strokeWidth={1.4}
-                      dot={false}
-                    />
+                    <Line yAxisId="price" type="monotone" dataKey="close" name="Close" stroke="#F8FAFC" strokeWidth={2} dot={false} />
+                    <Line yAxisId="price" type="monotone" dataKey="sma20" name="20 SMA" stroke="#10B981" strokeWidth={1.6} dot={false} />
+                    <Line yAxisId="price" type="monotone" dataKey="ema21" name="21 EMA" stroke="#38BDF8" strokeWidth={1.4} strokeDasharray="4 2" dot={false} />
+                    <Line yAxisId="price" type="monotone" dataKey="ema50" name="50 EMA" stroke="#F59E0B" strokeWidth={1.4} dot={false} />
                   </ComposedChart>
                 </ResponsiveContainer>
               </Box>
