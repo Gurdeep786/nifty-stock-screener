@@ -31,6 +31,7 @@ import { MaterialReactTable } from 'material-react-table';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import DownloadIcon from '@mui/icons-material/Download';
+import TableViewIcon from '@mui/icons-material/TableView';
 import ShowChartIcon from '@mui/icons-material/ShowChart';
 import CloseIcon from '@mui/icons-material/Close';
 import TuneIcon from '@mui/icons-material/Tune';
@@ -51,6 +52,7 @@ import {
   Legend,
 } from 'recharts';
 import { customScanApi } from '../api/client';
+import { exportScreenerToExcel } from '../utils/excelExport';
 
 const INITIAL_PARAMS = {
   universe_limit: 150,
@@ -434,63 +436,10 @@ export function CustomScanPage() {
     }
   };
 
-  const handleExportCsv = () => {
-    const rows = scanData?.results || [];
-    if (!rows.length) return;
-    const headers = [
-      'Symbol',
-      'Company',
-      'Close',
-      '1D_Chg_%',
-      'Volume',
-      'AvgVol_30D',
-      'RVOL_x',
-      'Turnover_Cr',
-      '1M_Perf_%',
-      '3M_Perf_%',
-      '4M_Rally_%',
-      'Pullback_%',
-      'RS_Score',
-      'HighVol_5Pct_Days',
-      'LastBar_Range_%',
-      'VCP',
-      'SL_%',
-      'Pos_Size_%',
-      'Entry_Signals',
-    ];
-    const lines = [headers.join(',')];
-    rows.forEach((r) => {
-      lines.push(
-        [
-          r.symbol,
-          `"${(r.company_name || '').replace(/"/g, '""')}"`,
-          r.close,
-          r.day_change_pct,
-          r.volume,
-          r.avg_vol_30d,
-          r.rvol_30d,
-          r.turnover_cr,
-          r.perf_1m_pct,
-          r.perf_3m_pct,
-          r.rally_4m_pct,
-          r.pullback_pct,
-          r.rs_score,
-          r.purple_dots_4m,
-          r.last_bar_range_pct,
-          r.vcp_contracting,
-          r.suggested_sl_pct,
-          r.pos_size_1pct_risk,
-          `"${(r.entry_signals || []).join(' | ')}"`,
-        ].join(',')
-      );
-    });
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `nse_screener_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleExportExcel = async (rowsToExport) => {
+    const presetObj = presets.find((p) => p.id === selectedPresetId);
+    const label = presetObj ? presetObj.name : 'Custom Criteria';
+    await exportScreenerToExcel(rowsToExport, scanData?.market_environment, label);
   };
 
   const mrtColumns = useMemo(
@@ -757,14 +706,14 @@ export function CustomScanPage() {
   const mkt = scanData?.market_environment;
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 1680, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 2.2 }}>
       {/* Clean Enterprise Screener Top Toolbar */}
       <Paper
         elevation={0}
         sx={{
           p: 2,
-          bgcolor: '#0E1629',
-          border: '1px solid rgba(148,163,184,0.14)',
+          background: 'linear-gradient(135deg, rgba(13, 21, 39, 0.96) 0%, rgba(8, 13, 27, 0.98) 100%)',
+          border: '1px solid rgba(0, 194, 255, 0.2)',
           borderRadius: 2.5,
           display: 'flex',
           flexWrap: 'wrap',
@@ -1371,55 +1320,75 @@ export function CustomScanPage() {
             muiTablePaperProps={{
               elevation: 0,
               sx: {
-                bgcolor: '#111A2E',
-                border: '1px solid rgba(148,163,184,0.14)',
+                bgcolor: '#0C1222',
+                border: '1px solid rgba(0, 194, 255, 0.2)',
                 borderRadius: 2.5,
                 overflow: 'hidden',
               },
             }}
             muiTopToolbarProps={{
-              sx: { bgcolor: '#0E1629', borderBottom: '1px solid rgba(148,163,184,0.12)' },
+              sx: { bgcolor: '#090E1C', borderBottom: '1px solid rgba(0, 194, 255, 0.14)' },
             }}
             muiBottomToolbarProps={{
-              sx: { bgcolor: '#0E1629', borderTop: '1px solid rgba(148,163,184,0.12)' },
+              sx: { bgcolor: '#090E1C', borderTop: '1px solid rgba(0, 194, 255, 0.14)' },
             }}
             muiTableHeadCellProps={{
               sx: {
                 bgcolor: '#0B132B',
-                color: '#CBD5E1',
+                color: '#00C2FF',
                 fontWeight: 700,
                 fontSize: '0.78rem',
+                borderBottom: '1px solid rgba(0, 194, 255, 0.2)',
               },
             }}
             muiTableBodyRowProps={{
               sx: {
-                bgcolor: '#111A2E',
-                '&:hover td': { bgcolor: 'rgba(56,189,248,0.06)' },
+                bgcolor: '#0C1222',
+                '&:nth-of-type(even)': { bgcolor: '#10182C' },
+                '&:hover td': { bgcolor: 'rgba(0, 229, 163, 0.06)' },
               },
             }}
             muiTableContainerProps={{ sx: { maxHeight: 580 } }}
-            renderTopToolbarCustomActions={() => (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pl: 0.5 }}>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
-                  Screener Results
-                </Typography>
-                <Chip
-                  size="small"
-                  label={`${scanData.total_matched} matched / ${scanData.total_scanned} scanned`}
-                  sx={{ bgcolor: 'rgba(16,185,129,0.16)', color: '#34D399', fontWeight: 700 }}
-                />
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={<DownloadIcon />}
-                  disabled={!scanData.results?.length}
-                  onClick={handleExportCsv}
-                  sx={{ borderColor: 'rgba(148,163,184,0.25)', color: '#CBD5E1', textTransform: 'none' }}
-                >
-                  Export CSV
-                </Button>
-              </Box>
-            )}
+            renderTopToolbarCustomActions={({ table }) => {
+              const visibleRows = table.getSortedRowModel().rows.map((r) => r.original);
+              return (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pl: 0.5, flexWrap: 'wrap' }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
+                    Screener Results
+                  </Typography>
+                  <Chip
+                    size="small"
+                    label={`${visibleRows.length} shown / ${scanData.total_scanned} scanned`}
+                    sx={{ bgcolor: 'rgba(0, 229, 163, 0.14)', color: '#00E5A3', fontWeight: 700 }}
+                  />
+                  <Tooltip title="Download styled Excel (.xlsx) matching current screen colors & filters">
+                    <span>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<TableViewIcon sx={{ color: '#00E5A3' }} />}
+                        endIcon={<DownloadIcon sx={{ fontSize: 15 }} />}
+                        disabled={!visibleRows.length}
+                        onClick={() => handleExportExcel(visibleRows)}
+                        sx={{
+                          borderColor: 'rgba(0, 229, 163, 0.45)',
+                          bgcolor: 'rgba(0, 229, 163, 0.08)',
+                          color: '#00E5A3',
+                          fontWeight: 700,
+                          textTransform: 'none',
+                          '&:hover': {
+                            borderColor: '#00E5A3',
+                            bgcolor: 'rgba(0, 229, 163, 0.16)',
+                          },
+                        }}
+                      >
+                        Excel (.xlsx)
+                      </Button>
+                    </span>
+                  </Tooltip>
+                </Box>
+              );
+            }}
             renderRowActions={({ row }) => (
               <Tooltip title="Inspect Chart & Moving Averages">
                 <IconButton
