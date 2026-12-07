@@ -92,3 +92,24 @@ export const discoveryApi = {
   }
 };
 
+export const customScanApi = {
+  getPresets: async () => {
+    const res = await api.get('/scan/presets');
+    return res.data;
+  },
+
+  runCustomScan: async (payload) => {
+    const res = await api.post('/scan/run', payload, {
+      timeout: 120000,
+    });
+    return res.data;
+  },
+
+  getQuickChart: async (symbol, days = 120) => {
+    const res = await api.get(`/scan/candles/${encodeURIComponent(symbol)}?days=${days}`, {
+      timeout: 30000,
+    });
+    return res.data;
+  },
+};
+

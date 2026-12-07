@@ -134,6 +134,31 @@ export const Navbar = ({
             AI Opportunities
           </Button>
 
+          {/* Standalone Custom Swing Scan Screen */}
+          <Button
+            onClick={() => onTabChange(14)}
+            startIcon={
+              <Box
+                sx={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  bgcolor: currentTab === 14 ? '#10B981' : '#34D399',
+                  boxShadow: '0 0 8px rgba(16, 185, 129, 0.7)',
+                }}
+              />
+            }
+            sx={{
+              ...getNavButtonSx(currentTab === 14),
+              border: currentTab === 14
+                ? '1px solid rgba(16, 185, 129, 0.6)'
+                : '1px solid rgba(16, 185, 129, 0.25)',
+              bgcolor: currentTab === 14 ? 'rgba(16, 185, 129, 0.16)' : 'rgba(16, 185, 129, 0.06)',
+            }}
+          >
+            Scan
+          </Button>
+
           {/* 2. Technical Analysis Submenu */}
           <Button
             onClick={(e) => setTechAnchor(e.currentTarget)}

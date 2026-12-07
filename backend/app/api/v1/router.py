@@ -9,6 +9,7 @@ from app.api.v1.discovery import router as discovery_router
 from app.api.v1.strategies import router as strategies_router
 from app.api.v1.config import router as config_router
 from app.api.v1.stock_detail import router as stock_detail_router
+from app.api.v1.custom_scan import router as custom_scan_router
 
 api_router = APIRouter()
 
@@ -22,4 +23,5 @@ api_router.include_router(discovery_router, prefix="/discovery", tags=["Discover
 api_router.include_router(strategies_router, prefix="/strategies", tags=["Strategies"])
 api_router.include_router(config_router, prefix="/config", tags=["Configuration"])
 api_router.include_router(stock_detail_router, prefix="/stock", tags=["Stock Details & Explanation"])
+api_router.include_router(custom_scan_router, prefix="/scan", tags=["Custom Swing Scanner"])
 

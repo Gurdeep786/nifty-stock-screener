@@ -7,6 +7,7 @@ import { ScreenerPage } from './pages/ScreenerPage';
 import { StockDetailPage } from './pages/StockDetailPage';
 import { VolumeLiquidityPage } from './pages/VolumeLiquidityPage';
 import { StrategyConfigPage } from './pages/StrategyConfigPage';
+import { CustomScanPage } from './pages/CustomScanPage';
 
 // Fundamental Analysis Module Pages (Separate Folder)
 import { FundamentalDashboardPage } from './fundamental/pages/FundamentalDashboardPage';
@@ -230,6 +231,11 @@ export const App = () => {
           {/* Tab 13: Strategy Settings */}
           {currentTab === 13 && (
             <StrategyConfigPage />
+          )}
+
+          {/* Tab 14: Custom Swing Scanner */}
+          {currentTab === 14 && (
+            <CustomScanPage />
           )}
         </Box>
 
