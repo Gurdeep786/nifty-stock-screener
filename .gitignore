@@ -18,6 +18,8 @@ htmlcov/
 *.sqlite
 *.sqlite3
 stock_screener_local.db
+*.pkl
+.custom_scan_cache.pkl
 
 # Frontend dependencies & build
 frontend/node_modules/

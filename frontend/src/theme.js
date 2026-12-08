@@ -4,33 +4,35 @@ export const theme = createTheme({
   palette: {
     mode: 'dark',
     background: {
-      default: '#080E1E',
-      paper: '#111A2E',
+      default: '#060913',
+      paper: '#0C1222',
     },
     primary: {
-      main: '#10B981', // Emerald Bullish
-      light: '#34D399',
-      dark: '#059669',
+      main: '#00E5A3', // Cyber Emerald
+      light: '#52F7C7',
+      dark: '#00B884',
+      contrastText: '#04120D',
     },
     secondary: {
-      main: '#3B82F6', // Blue Accent
-      light: '#60A5FA',
-      dark: '#2563EB',
+      main: '#00C2FF', // Tactical Cyan
+      light: '#5CE1FF',
+      dark: '#0095CC',
+      contrastText: '#03131A',
     },
     error: {
-      main: '#EF4444', // Crimson Bearish
+      main: '#FF4D6D', // Neon Crimson
     },
     warning: {
-      main: '#F59E0B', // Breakout Amber
+      main: '#FFB020', // Tactical Amber Gold
     },
     info: {
-      main: '#06B6D4', // Volume Cyan
+      main: '#38BDF8', // Telemetry Sky
     },
     text: {
-      primary: '#F8FAFC',
+      primary: '#F1F5F9',
       secondary: '#94A3B8',
     },
-    divider: 'rgba(255, 255, 255, 0.08)',
+    divider: 'rgba(0, 194, 255, 0.12)',
   },
   typography: {
     fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
@@ -121,6 +123,25 @@ export const theme = createTheme({
           fontSize: '1rem',
           lineHeight: 1.55,
           letterSpacing: '0.01em',
+          background:
+            'radial-gradient(circle at 12% 0%, rgba(0, 229, 163, 0.065) 0%, transparent 40%), radial-gradient(circle at 88% 0%, rgba(0, 194, 255, 0.065) 0%, transparent 45%), #060913',
+          backgroundAttachment: 'fixed',
+          scrollbarWidth: 'thin',
+          scrollbarColor: 'rgba(0, 194, 255, 0.35) #060913',
+        },
+        '*::-webkit-scrollbar': {
+          width: '8px',
+          height: '8px',
+        },
+        '*::-webkit-scrollbar-track': {
+          background: '#060913',
+        },
+        '*::-webkit-scrollbar-thumb': {
+          background: 'rgba(148, 163, 184, 0.25)',
+          borderRadius: '4px',
+        },
+        '*::-webkit-scrollbar-thumb:hover': {
+          background: 'rgba(0, 229, 163, 0.5)',
         },
       },
     },
@@ -128,7 +149,17 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           backgroundImage: 'none',
-          border: '1px solid rgba(255, 255, 255, 0.07)',
+          border: '1px solid rgba(0, 194, 255, 0.13)',
+          boxShadow: '0 8px 32px rgba(2, 6, 23, 0.55)',
+        },
+      },
+    },
+    MuiCard: {
+      styleOverrides: {
+        root: {
+          background: 'linear-gradient(180deg, rgba(16, 24, 45, 0.96) 0%, rgba(11, 17, 32, 0.98) 100%)',
+          border: '1px solid rgba(0, 194, 255, 0.15)',
+          boxShadow: '0 10px 30px rgba(0, 0, 0, 0.45)',
         },
       },
     },
@@ -179,6 +210,16 @@ export const theme = createTheme({
           boxShadow: 'none',
           fontSize: '0.925rem',
           textTransform: 'none',
+          transition: 'all 0.18s ease',
+        },
+        containedPrimary: {
+          background: 'linear-gradient(135deg, #00E5A3 0%, #00B8D4 100%)',
+          color: '#04120D',
+          fontWeight: 700,
+          '&:hover': {
+            background: 'linear-gradient(135deg, #2FF5BA 0%, #00D2F0 100%)',
+            boxShadow: '0 0 18px rgba(0, 229, 163, 0.35)',
+          },
         },
         sizeSmall: {
           fontSize: '0.85rem',

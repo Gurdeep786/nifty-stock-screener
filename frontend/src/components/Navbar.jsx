@@ -61,25 +61,26 @@ export const Navbar = ({
   const isMatrixActive = [9, 10, 11].includes(currentTab);
 
   const getNavButtonSx = (isActive) => ({
-    color: isActive ? '#10B981' : '#E2E8F0',
+    color: isActive ? '#00E5A3' : '#CBD5E1',
     fontWeight: isActive ? 700 : 600,
     fontSize: '0.875rem',
     textTransform: 'none',
     px: 1.5,
     py: 0.8,
     borderRadius: 1.5,
-    bgcolor: isActive ? 'rgba(16, 185, 129, 0.1)' : 'transparent',
-    borderBottom: isActive ? '2px solid #10B981' : '2px solid transparent',
+    bgcolor: isActive ? 'rgba(0, 229, 163, 0.1)' : 'transparent',
+    borderBottom: isActive ? '2px solid #00E5A3' : '2px solid transparent',
     '&:hover': {
-      bgcolor: 'rgba(255, 255, 255, 0.06)',
+      bgcolor: 'rgba(0, 194, 255, 0.08)',
+      color: '#F8FAFC',
     },
   });
 
   const menuPaperProps = {
     sx: {
-      bgcolor: '#0D1527',
-      border: '1px solid rgba(255, 255, 255, 0.12)',
-      boxShadow: '0 12px 36px rgba(0, 0, 0, 0.6)',
+      bgcolor: '#0B1222',
+      border: '1px solid rgba(0, 194, 255, 0.2)',
+      boxShadow: '0 14px 40px rgba(0, 0, 0, 0.72)',
       borderRadius: 2,
       minWidth: 260,
       py: 0.5,
@@ -90,14 +91,14 @@ export const Navbar = ({
         mx: 0.5,
         my: 0.25,
         '&:hover': {
-          bgcolor: 'rgba(255, 255, 255, 0.05)',
+          bgcolor: 'rgba(0, 194, 255, 0.08)',
         },
         '&.Mui-selected': {
-          bgcolor: 'rgba(16, 185, 129, 0.14)',
-          color: '#10B981',
+          bgcolor: 'rgba(0, 229, 163, 0.14)',
+          color: '#00E5A3',
           fontWeight: 700,
           '&:hover': {
-            bgcolor: 'rgba(16, 185, 129, 0.2)',
+            bgcolor: 'rgba(0, 229, 163, 0.2)',
           },
         },
       },
@@ -105,17 +106,25 @@ export const Navbar = ({
   };
 
   return (
-    <AppBar position="sticky" sx={{ backgroundColor: '#0B132B', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+    <AppBar
+      position="sticky"
+      sx={{
+        backgroundColor: 'rgba(7, 11, 23, 0.92)',
+        backdropFilter: 'blur(12px)',
+        borderBottom: '1px solid rgba(0, 194, 255, 0.18)',
+        boxShadow: '0 4px 24px rgba(0, 0, 0, 0.45)',
+      }}
+    >
       <Toolbar sx={{ justifyContent: 'space-between', gap: 1.5, flexWrap: { xs: 'wrap', lg: 'nowrap' }, minHeight: 64 }}>
         {/* Brand Logo & Title */}
         <Box
           sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 240, cursor: 'pointer' }}
           onClick={() => onTabChange(8)}
         >
-          <ShowChartIcon sx={{ color: 'primary.main', fontSize: 30 }} />
+          <ShowChartIcon sx={{ color: '#00E5A3', fontSize: 30, filter: 'drop-shadow(0 0 6px rgba(0,229,163,0.45))' }} />
           <Box>
-            <Typography variant="h6" sx={{ fontWeight: 800, fontSize: '1.1rem', lineHeight: 1.15 }}>
-              NIFTY 500 <span style={{ color: '#10B981' }}>Discovery Engine</span>
+            <Typography variant="h6" sx={{ fontWeight: 800, fontSize: '1.1rem', lineHeight: 1.15, letterSpacing: '0.01em' }}>
+              NIFTY 500 <span style={{ color: '#00E5A3' }}>Discovery Engine</span>
             </Typography>
             <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', fontSize: '0.78rem' }}>
               Multi-Pillar Quantitative Intelligence
@@ -132,6 +141,31 @@ export const Navbar = ({
             sx={getNavButtonSx(currentTab === 8)}
           >
             AI Opportunities
+          </Button>
+
+          {/* Standalone Custom Swing Scan Screen */}
+          <Button
+            onClick={() => onTabChange(14)}
+            startIcon={
+              <Box
+                sx={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  bgcolor: currentTab === 14 ? '#00E5A3' : '#00C2FF',
+                  boxShadow: currentTab === 14 ? '0 0 10px #00E5A3' : '0 0 8px #00C2FF',
+                }}
+              />
+            }
+            sx={{
+              ...getNavButtonSx(currentTab === 14),
+              border: currentTab === 14
+                ? '1px solid rgba(0, 229, 163, 0.65)'
+                : '1px solid rgba(0, 194, 255, 0.3)',
+              bgcolor: currentTab === 14 ? 'rgba(0, 229, 163, 0.14)' : 'rgba(0, 194, 255, 0.06)',
+            }}
+          >
+            Scan
           </Button>
 
           {/* 2. Technical Analysis Submenu */}
@@ -346,7 +380,7 @@ export const Navbar = ({
             onClick={onScan}
             sx={{ fontWeight: 700, textTransform: 'none', whiteSpace: 'nowrap', fontSize: '0.85rem', px: 1.5 }}
           >
-            Run Scan
+            Run Engine
           </Button>
         </Box>
       </Toolbar>
