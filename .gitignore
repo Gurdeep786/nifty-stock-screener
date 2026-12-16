@@ -39,6 +39,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Java / Maven build
+target/
+backend/target/
+
 # IDE & OS files
 .vscode/
 .idea/

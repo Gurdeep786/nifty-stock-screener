@@ -53,6 +53,7 @@ import {
 } from 'recharts';
 import { customScanApi } from '../api/client';
 import { exportScreenerToExcel } from '../utils/excelExport';
+import { VolumeCandleChart } from '../components/VolumeCandleChart';
 
 const INITIAL_PARAMS = {
   universe_limit: 150,
@@ -413,7 +414,7 @@ export function CustomScanPage() {
       setError(
         err?.response?.data?.detail ||
           err?.message ||
-          'Failed to run scan. Verify backend is running on port 8000.'
+          'Failed to run scan. Verify backend is running on port 8081.'
       );
     } finally {
       setLoading(false);
@@ -1631,54 +1632,8 @@ export function CustomScanPage() {
           ) : chartError ? (
             <Alert severity="warning">{chartError}</Alert>
           ) : (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-              <Box sx={{ width: '100%', height: 320 }}>
-                <ResponsiveContainer>
-                  <ComposedChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" />
-                    <XAxis dataKey="date" tick={{ fill: '#94A3B8', fontSize: 11 }} minTickGap={25} />
-                    <YAxis
-                      yAxisId="price"
-                      domain={['auto', 'auto']}
-                      tick={{ fill: '#94A3B8', fontSize: 11 }}
-                      width={55}
-                    />
-                    <RechartsTooltip
-                      contentStyle={{
-                        backgroundColor: '#111A2E',
-                        border: '1px solid rgba(148,163,184,0.25)',
-                        borderRadius: 8,
-                        fontSize: 12,
-                      }}
-                    />
-                    <Legend />
-                    <Line yAxisId="price" type="monotone" dataKey="close" name="Close" stroke="#F8FAFC" strokeWidth={2} dot={false} />
-                    <Line yAxisId="price" type="monotone" dataKey="sma20" name="20 SMA" stroke="#10B981" strokeWidth={1.6} dot={false} />
-                    <Line yAxisId="price" type="monotone" dataKey="ema21" name="21 EMA" stroke="#38BDF8" strokeWidth={1.4} strokeDasharray="4 2" dot={false} />
-                    <Line yAxisId="price" type="monotone" dataKey="ema50" name="50 EMA" stroke="#F59E0B" strokeWidth={1.4} dot={false} />
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </Box>
-
-              <Box sx={{ width: '100%', height: 110 }}>
-                <ResponsiveContainer>
-                  <ComposedChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
-                    <XAxis dataKey="date" hide />
-                    <YAxis tick={{ fill: '#94A3B8', fontSize: 10 }} width={55} tickFormatter={(v) => formatVolume(v)} />
-                    <RechartsTooltip
-                      formatter={(v) => formatVolume(v)}
-                      contentStyle={{
-                        backgroundColor: '#111A2E',
-                        border: '1px solid rgba(148,163,184,0.25)',
-                        borderRadius: 8,
-                        fontSize: 12,
-                      }}
-                    />
-                    <Bar dataKey="volume" name="Volume" fill="#3B82F6" opacity={0.75} />
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </Box>
+            <Box sx={{ pt: 1 }}>
+              <VolumeCandleChart data={chartData} priceHeight={340} volumeHeight={125} />
             </Box>
           )}
         </DialogContent>

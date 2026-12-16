@@ -1,0 +1,46 @@
+package com.nifty.screener.controller;
+
+import com.nifty.screener.dto.CustomScanDto.*;
+import com.nifty.screener.service.CustomScanService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/technical/scan")
+@RequiredArgsConstructor
+public class CustomScanController {
+
+    private final CustomScanService customScanService;
+
+    @GetMapping("/presets")
+    public Map<String, Object> getPresets() {
+        return Map.of("presets", customScanService.getPresets());
+    }
+
+    @PostMapping("/run")
+    public CustomScanResponse runCustomScan(@RequestBody(required = false) CustomScanRequest req) {
+        return customScanService.runCustomScan(req != null ? req : new CustomScanRequest());
+    }
+
+    @GetMapping("/candles/{symbol}")
+    public ResponseEntity<Map<String, Object>> getQuickCandles(
+            @PathVariable String symbol,
+            @RequestParam(defaultValue = "120") int days
+    ) {
+        int clampedDays = Math.max(30, Math.min(days, 250));
+        List<CandlePoint> candles = customScanService.getQuickCandles(symbol, clampedDays);
+        if (candles.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("detail", "No free candle data available for " + symbol.toUpperCase()));
+        }
+        return ResponseEntity.ok(Map.of(
+                "symbol", symbol.trim().toUpperCase().replace(".NS", ""),
+                "count", candles.size(),
+                "candles", candles
+        ));
+    }
+}
+

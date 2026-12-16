@@ -1,0 +1,719 @@
+package com.nifty.screener.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nifty.screener.dto.CustomScanDto.*;
+import com.nifty.screener.models.Stock;
+import com.nifty.screener.repository.StockRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.*;
+import java.util.concurrent.*;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class CustomScanService {
+
+    private static final long CACHE_TTL_MS = 4L * 3600L * 1000L;
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+
+    private static final List<String> LIQUID_PRIORITY_SYMBOLS = List.of(
+            "RELIANCE", "TCS", "HDFCBANK", "ICICIBANK", "INFY", "SBIN", "BHARTIARTL",
+            "LT", "AXISBANK", "KOTAKBANK", "BAJFINANCE", "TITAN", "SUNPHARMA",
+            "TRENT", "BEL", "HAL", "MAZDOCK", "COCHINSHIP", "GRSE", "PARAS",
+            "MCX", "BSE", "IREDA", "NATIONALUM", "ZENTEC", "KAYNES", "PAYTM",
+            "AEGISLOG", "EXICOM", "NETWEB", "MTARTECH", "LAURUSLABS",
+            "SHILPAMED", "E2E", "AEROFLEX", "SBCL", "TBZ", "RRKABEL", "PCJEWELLER",
+            "TATASTEEL", "TATACHEM", "INDIGOPNTS", "CARRARO",
+            "EPACK", "DIXON", "POLYCAB", "KEI", "PERSISTENT", "COFORGE", "KPITTECH",
+            "TATAELXSI", "ASTRAL", "DEEPAKNTR", "NAVINFLUOR", "SOLARINDS", "BDL",
+            "BHEL", "PFC", "RECLTD", "NHPC", "SJVN", "IRFC", "RVNL", "TITAGARH",
+            "SUZLON", "INOXWIND", "ADANIPOWER", "ADANIENT", "JSWSTEEL", "HINDALCO",
+            "VEDL", "NMDC", "COALINDIA", "ONGC", "NTPC", "POWERGRID", "DLF",
+            "LODHA", "PRESTIGE", "OBEROIRLTY", "GODREJPROP", "ETERNAL",
+            "POLICYBZR", "NYKAA", "ANGELONE", "CDSL", "CAMS", "KFINTECH",
+            "ABCAPITAL", "CHOLAFIN", "SHRIRAMFIN", "MUTHOOTFIN", "MANAPPURAM",
+            "CUMMINSIND", "THERMAX", "CGPOWER", "SIEMENS", "ABB", "BHARATFORG",
+            "SONACOMS", "MOTHERSON", "TVSMOTOR", "BAJAJ-AUTO", "EICHERMOT", "M&M",
+            "MARUTI", "HEROMOTOCO", "APOLLOHOSP", "MAXHEALTH", "FORTIS", "LUPIN",
+            "AUROPHARMA", "DRREDDY", "CIPLA", "DIVISLAB", "GLENMARK", "GRANULES",
+            "INDHOTEL", "EIHOTEL", "CHALET", "LEMONTREE", "INDIGO",
+            "KALYANKJIL", "SENCO", "DMART", "VBL", "GODREJCP", "DABUR",
+            "MARICO", "ITC", "HINDUNILVR", "NESTLEIND", "COLPAL", "BRITANNIA",
+            "SAKSOFT", "QUICKHEAL", "OLAELEC", "TRIVENI", "PRECISION", "INDOCO",
+            "JAGRAN", "BALRAMCHIN", "KMSUGAR", "REFEX", "RELINFRA", "SHK"
+    );
+
+    private final StockRepository stockRepository;
+    private final ObjectMapper objectMapper;
+
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
+
+    private final Map<String, List<OhlcvBar>> barsCache = new ConcurrentHashMap<>();
+    private volatile List<OhlcvBar> indexBarsCache = null;
+    private volatile long cacheUpdatedAtMs = 0L;
+
+    public List<ScanPreset> getPresets() {
+        return List.of(
+                preset("volume_surge", "Swing Momentum Roadmap (Manas Arora)", "Volume Surge Momentum",
+                        "Price >= ₹30, Day Gain >= 3%, 30D Avg Vol >= 2L, RVOL >= 3x.",
+                        mapOf(30, null, 3.0, 200000L, 3.0, null, null, null, null, null, null,
+                                false, false, false, false, false, false, null, null, false, List.of())),
+                preset("vcp_tight_base", "Swing Momentum Roadmap (Manas Arora)", "VCP Tight Consolidation",
+                        "4M Rally >= 30%, Pullback <= 25%, Rising 20 SMA, Contracting VCP & Bar <= 4%.",
+                        mapOf(30, null, null, 200000L, null, null, null, null, 30.0, 25.0, null,
+                                false, true, true, false, false, false, 1, 4.0, true, List.of())),
+                preset("one_month_breakout", "Swing Momentum Roadmap (Manas Arora)", "1-Month High Breakout",
+                        "Fresh 21-day high above rising 20 SMA with >= 1.5x RVOL.",
+                        mapOf(30, null, 1.0, 200000L, 1.5, null, null, null, null, 15.0, null,
+                                false, true, true, false, false, false, null, null, false, List.of("ONE_MONTH_HIGH", "STRONG_START"))),
+                preset("perf_3m_leaders", "Swing Momentum Roadmap (Manas Arora)", "3-Month Leaders (30%+)",
+                        "Price >= ₹30, Day Gain >= 3%, 30D Avg Vol >= 2L, RVOL >= 3x, 3M Return >= 30%.",
+                        mapOf(30, null, 3.0, 200000L, 3.0, null, null, 30.0, null, null, null,
+                                false, false, false, false, false, false, null, null, false, List.of())),
+                preset("early_turnaround_1m", "Swing Momentum Roadmap (Manas Arora)", "Early Turnaround (1M 10%+)",
+                        "Price >= ₹30, Day Gain >= 3%, 30D Avg Vol >= 2L, 1M Return >= 10%.",
+                        mapOf(30, null, 3.0, 200000L, null, null, 10.0, null, null, null, null,
+                                false, false, false, false, false, false, null, null, false, List.of())),
+                preset("climax_mean_reversion", "Swing Momentum Roadmap (Manas Arora)", "Oversold Climax Reversal",
+                        "4+ consecutive red sessions stretched >=15% below 20 SMA.",
+                        mapOf(30, null, null, 200000L, null, null, null, null, null, null, null,
+                                false, false, false, false, false, false, null, null, false, List.of("CLIMAX_REVERSAL"))),
+                preset("high_rs_leaders", "Institutional RS & 5 Entries (Himanshu Sharma EP-74)", "High RS Trend Leaders (80+)",
+                        "Price >= ₹10, 30D Turnover >= ₹7 Cr, above 21/50/200 EMA & RS Rank >= 80.",
+                        mapOf(10, null, null, null, null, 7.0, null, null, null, 25.0, 80.0,
+                                false, false, false, true, true, true, null, null, false, List.of())),
+                preset("active_entry_setups", "Institutional RS & 5 Entries (Himanshu Sharma EP-74)", "5 Technical Entry Setups",
+                        "Above 200 EMA, >= ₹7 Cr turnover, RS >= 70 matching Breakout, Pivot, Pullback, Shakeout or Gap-Up.",
+                        mapOf(10, null, null, null, null, 7.0, null, null, null, null, 70.0,
+                                false, false, false, false, false, true, null, null, false,
+                                List.of("STANDARD_BREAKOUT", "PIVOT_BREAKOUT", "PULLBACK_EMA", "SHAKEOUT", "GAP_UP")))
+        );
+    }
+
+    private ScanPreset preset(String id, String playbook, String name, String desc, Map<String, Object> params) {
+        return ScanPreset.builder().id(id).playbook(playbook).name(name).description(desc).params(params).build();
+    }
+
+    private Map<String, Object> mapOf(
+            Integer minPrice, Integer maxPrice, Double minDayChg, Long minAvgVol, Double minRvol,
+            Double minTurnover, Double min1m, Double min3m, Double min4m, Double maxPb, Double minRs,
+            boolean a10, boolean a20, boolean r20, boolean a21, boolean a50, boolean a200,
+            Integer minPd, Double maxBar, boolean vcp, List<String> signals
+    ) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("universe_limit", 150);
+        m.put("min_price", minPrice);
+        m.put("max_price", maxPrice);
+        m.put("min_day_change_pct", minDayChg);
+        m.put("min_avg_vol_30d", minAvgVol);
+        m.put("min_rvol_30d", minRvol);
+        m.put("min_turnover_cr", minTurnover);
+        m.put("min_perf_1m_pct", min1m);
+        m.put("min_perf_3m_pct", min3m);
+        m.put("min_rally_4m_pct", min4m);
+        m.put("max_pullback_pct", maxPb);
+        m.put("min_rs_score", minRs);
+        m.put("above_10_sma", a10);
+        m.put("above_20_sma", a20);
+        m.put("sma_20_rising", r20);
+        m.put("above_21_ema", a21);
+        m.put("above_50_ema", a50);
+        m.put("above_200_ema", a200);
+        m.put("min_purple_dots_4m", minPd);
+        m.put("max_last_bar_range_pct", maxBar);
+        m.put("require_vcp_contraction", vcp);
+        m.put("entry_signals", signals);
+        m.put("signal_mode", "ANY");
+        return m;
+    }
+
+    private List<StockMeta> resolveUniverse(int limit) {
+        Map<String, StockMeta> ordered = new LinkedHashMap<>();
+        Map<String, Stock> dbStocks = new HashMap<>();
+        try {
+            for (Stock s : stockRepository.findAll()) {
+                dbStocks.put(s.getSymbol().toUpperCase(), s);
+            }
+        } catch (Exception ignored) {
+        }
+
+        for (String sym : LIQUID_PRIORITY_SYMBOLS) {
+            Stock st = dbStocks.get(sym);
+            ordered.put(sym, new StockMeta(
+                    sym,
+                    st != null ? st.getName() : sym,
+                    st != null ? st.getSector() : null
+            ));
+        }
+        for (Stock st : dbStocks.values()) {
+            String sym = st.getSymbol().toUpperCase();
+            ordered.putIfAbsent(sym, new StockMeta(sym, st.getName(), st.getSector()));
+        }
+        return ordered.values().stream().limit(Math.max(20, Math.min(limit, 500))).toList();
+    }
+
+    public CustomScanResponse runCustomScan(CustomScanRequest req) {
+        int limit = req.getUniverseLimit() != null ? req.getUniverseLimit() : 150;
+        boolean forceRefresh = Boolean.TRUE.equals(req.getForceRefresh());
+        List<StockMeta> universe = resolveUniverse(limit);
+        List<String> symbols = universe.stream().map(StockMeta::symbol).toList();
+
+        boolean fromCache = ensureMarketDataLoaded(symbols, forceRefresh);
+        double cacheAgeMinutes = cacheUpdatedAtMs > 0
+                ? round1((System.currentTimeMillis() - cacheUpdatedAtMs) / 60000.0)
+                : 0.0;
+
+        List<EvaluatedStock> evaluated = new ArrayList<>();
+        for (StockMeta meta : universe) {
+            List<OhlcvBar> bars = barsCache.get(meta.symbol());
+            if (bars == null || bars.size() < 35) continue;
+            EvaluatedStock ev = computeMetrics(meta, bars);
+            if (ev != null) evaluated.add(ev);
+        }
+
+        // Compute percentile RS Score (1..99)
+        if (!evaluated.isEmpty()) {
+            double[] sorted = evaluated.stream().mapToDouble(EvaluatedStock::rsRaw).sorted().toArray();
+            for (EvaluatedStock ev : evaluated) {
+                int rankCount = 0;
+                for (double v : sorted) {
+                    if (v <= ev.rsRaw) rankCount++;
+                }
+                double pct = ((double) rankCount / sorted.length) * 99.0;
+                ev.rsScore = round1(Math.max(1.0, Math.min(99.0, pct)));
+            }
+        }
+
+        int totalEval = evaluated.size();
+        double pctAbove20 = totalEval == 0 ? 0.0
+                : round1((evaluated.stream().filter(e -> e.above20Sma).count() * 100.0) / totalEval);
+        double pctAbove200 = totalEval == 0 ? 0.0
+                : round1((evaluated.stream().filter(e -> e.above200Ema).count() * 100.0) / totalEval);
+        String asOfDate = evaluated.isEmpty()
+                ? LocalDate.now(IST).toString()
+                : evaluated.get(0).asOfDate;
+
+        Double idxClose = null;
+        Double idxSma20 = null;
+        Boolean idxAbove = null;
+        if (indexBarsCache != null && indexBarsCache.size() >= 20) {
+            int n = indexBarsCache.size();
+            idxClose = round1(indexBarsCache.get(n - 1).getClose());
+            double sum = 0.0;
+            for (int i = n - 20; i < n; i++) sum += indexBarsCache.get(i).getClose();
+            idxSma20 = round1(sum / 20.0);
+            idxAbove = idxClose > idxSma20;
+        }
+
+        // Apply filters
+        List<CustomScanStockResult> matched = new ArrayList<>();
+        Set<String> reqSignals = req.getEntrySignals() != null ? new HashSet<>(req.getEntrySignals()) : Set.of();
+        boolean matchAll = "ALL".equalsIgnoreCase(req.getSignalMode());
+
+        for (EvaluatedStock e : evaluated) {
+            if (req.getMinPrice() != null && e.close < req.getMinPrice()) continue;
+            if (req.getMaxPrice() != null && e.close > req.getMaxPrice()) continue;
+            if (req.getMinDayChangePct() != null && e.dayChangePct < req.getMinDayChangePct()) continue;
+            if (req.getMinAvgVol30d() != null && e.avgVol30d < req.getMinAvgVol30d()) continue;
+            if (req.getMinRvol30d() != null && e.rvol30d < req.getMinRvol30d()) continue;
+            if (req.getMinTurnoverCr() != null && e.turnoverCr < req.getMinTurnoverCr()) continue;
+            if (req.getMinPerf1mPct() != null && e.perf1mPct < req.getMinPerf1mPct()) continue;
+            if (req.getMinPerf3mPct() != null && e.perf3mPct < req.getMinPerf3mPct()) continue;
+            if (req.getMinRally4mPct() != null && e.rally4mPct < req.getMinRally4mPct()) continue;
+            if (req.getMaxPullbackPct() != null && e.pullbackPct > req.getMaxPullbackPct()) continue;
+            if (req.getMinRsScore() != null && e.rsScore < req.getMinRsScore()) continue;
+
+            if (Boolean.TRUE.equals(req.getAbove10Sma()) && !e.above10Sma) continue;
+            if (Boolean.TRUE.equals(req.getAbove20Sma()) && !e.above20Sma) continue;
+            if (Boolean.TRUE.equals(req.getSma20Rising()) && !e.sma20Rising) continue;
+            if (Boolean.TRUE.equals(req.getAbove21Ema()) && !e.above21Ema) continue;
+            if (Boolean.TRUE.equals(req.getAbove50Ema()) && !e.above50Ema) continue;
+            if (Boolean.TRUE.equals(req.getAbove200Ema()) && !e.above200Ema) continue;
+
+            if (req.getMinPurpleDots4m() != null && e.purpleDots4m < req.getMinPurpleDots4m()) continue;
+            if (req.getMaxLastBarRangePct() != null && e.lastBarRangePct > req.getMaxLastBarRangePct()) continue;
+            if (Boolean.TRUE.equals(req.getRequireVcpContraction()) && !e.vcpContracting) continue;
+
+            if (!reqSignals.isEmpty()) {
+                Set<String> stockSigs = new HashSet<>(e.entrySignals);
+                if (matchAll) {
+                    if (!stockSigs.containsAll(reqSignals)) continue;
+                } else {
+                    boolean any = reqSignals.stream().anyMatch(stockSigs::contains);
+                    if (!any) continue;
+                }
+            }
+
+            matched.add(CustomScanStockResult.builder()
+                    .symbol(e.symbol)
+                    .companyName(e.companyName)
+                    .sector(e.sector)
+                    .close(e.close)
+                    .dayChangePct(e.dayChangePct)
+                    .volume(e.volume)
+                    .avgVol30d(e.avgVol30d)
+                    .rvol30d(e.rvol30d)
+                    .turnoverCr(e.turnoverCr)
+                    .perf1mPct(e.perf1mPct)
+                    .perf3mPct(e.perf3mPct)
+                    .rally4mPct(e.rally4mPct)
+                    .pullbackPct(e.pullbackPct)
+                    .rsScore(e.rsScore)
+                    .purpleDots4m(e.purpleDots4m)
+                    .lastBarRangePct(e.lastBarRangePct)
+                    .above10Sma(e.above10Sma)
+                    .above20Sma(e.above20Sma)
+                    .sma20Rising(e.sma20Rising)
+                    .above21Ema(e.above21Ema)
+                    .above50Ema(e.above50Ema)
+                    .above200Ema(e.above200Ema)
+                    .vcpContracting(e.vcpContracting)
+                    .suggestedSlPct(e.suggestedSlPct)
+                    .posSize1pctRisk(e.posSize1pctRisk)
+                    .entrySignals(e.entrySignals)
+                    .build());
+        }
+
+        matched.sort(Comparator.comparingDouble(CustomScanStockResult::getRsScore)
+                .thenComparingDouble(CustomScanStockResult::getRvol30d)
+                .reversed());
+
+        return CustomScanResponse.builder()
+                .totalScanned(totalEval)
+                .totalMatched(matched.size())
+                .fromCache(fromCache)
+                .cacheAgeMinutes(cacheAgeMinutes)
+                .marketEnvironment(MarketEnvironmentSummary.builder()
+                        .indexClose(idxClose)
+                        .indexSma20(idxSma20)
+                        .indexAbove20Sma(idxAbove)
+                        .pctAbove20Sma(pctAbove20)
+                        .pctAbove200Ema(pctAbove200)
+                        .totalEvaluated(totalEval)
+                        .asOfDate(asOfDate)
+                        .build())
+                .results(matched)
+                .build();
+    }
+
+    public List<CandlePoint> getQuickCandles(String rawSymbol, int days) {
+        String sym = rawSymbol.trim().toUpperCase().replace(".NS", "");
+        List<OhlcvBar> bars = barsCache.get(sym);
+        if (bars == null || bars.isEmpty()) {
+            bars = fetchYahooChart(sym + ".NS", "1y");
+            if (bars != null && bars.size() >= 25) {
+                barsCache.put(sym, bars);
+            }
+        }
+        if (bars == null || bars.isEmpty()) return List.of();
+
+        int n = bars.size();
+        double[] close = bars.stream().mapToDouble(OhlcvBar::getClose).toArray();
+        double[] sma10 = sma(close, 10);
+        double[] sma20 = sma(close, 20);
+        double[] ema21 = ema(close, 21);
+        double[] ema50 = ema(close, 50);
+        double[] ema200 = ema(close, 200);
+
+        int start = Math.max(0, n - days);
+        List<CandlePoint> points = new ArrayList<>();
+        for (int i = start; i < n; i++) {
+            OhlcvBar b = bars.get(i);
+            double prevClose = i > 0 ? close[i - 1] : b.getClose();
+            double pct = prevClose > 0 ? ((b.getClose() - prevClose) / prevClose) * 100.0 : 0.0;
+            boolean pd = Math.abs(pct) >= 5.0 && b.getVolume() >= 500_000L;
+            points.add(CandlePoint.builder()
+                    .date(b.getDate())
+                    .open(round2(b.getOpen()))
+                    .high(round2(b.getHigh()))
+                    .low(round2(b.getLow()))
+                    .close(round2(b.getClose()))
+                    .volume(b.getVolume())
+                    .dayChangePct(round2(pct))
+                    .purpleDot(pd)
+                    .sma10(Double.isNaN(sma10[i]) ? null : round2(sma10[i]))
+                    .sma20(Double.isNaN(sma20[i]) ? null : round2(sma20[i]))
+                    .ema21(round2(ema21[i]))
+                    .ema50(round2(ema50[i]))
+                    .ema200(i >= 180 ? round2(ema200[i]) : null)
+                    .build());
+        }
+        return points;
+    }
+
+    private synchronized boolean ensureMarketDataLoaded(List<String> symbols, boolean forceRefresh) {
+        long now = System.currentTimeMillis();
+        boolean cacheFresh = cacheUpdatedAtMs > 0 && (now - cacheUpdatedAtMs) < CACHE_TTL_MS && indexBarsCache != null;
+        List<String> missing = symbols.stream().filter(s -> !barsCache.containsKey(s)).toList();
+
+        if (!forceRefresh && cacheFresh && missing.isEmpty()) {
+            return true;
+        }
+
+        List<String> toFetch = (forceRefresh || !cacheFresh) ? symbols : missing;
+        log.info("Fetching live NSE OHLCV via Yahoo Finance for {} symbols...", toFetch.size());
+
+        ExecutorService pool = Executors.newFixedThreadPool(12);
+        try {
+            List<Future<?>> futures = new ArrayList<>();
+            for (String sym : toFetch) {
+                futures.add(pool.submit(() -> {
+                    List<OhlcvBar> bars = fetchYahooChart(sym + ".NS", "1y");
+                    if (bars != null && bars.size() >= 25) {
+                        barsCache.put(sym, bars);
+                    }
+                }));
+            }
+            if (forceRefresh || indexBarsCache == null || !cacheFresh) {
+                futures.add(pool.submit(() -> {
+                    List<OhlcvBar> idx = fetchYahooChart("^NSEMDCP50", "6mo");
+                    if (idx != null && !idx.isEmpty()) {
+                        indexBarsCache = idx;
+                    }
+                }));
+            }
+            for (Future<?> f : futures) {
+                try {
+                    f.get(25, TimeUnit.SECONDS);
+                } catch (Exception ignored) {
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        cacheUpdatedAtMs = System.currentTimeMillis();
+        return false;
+    }
+
+    private List<OhlcvBar> fetchYahooChart(String yahooTicker, String range) {
+        try {
+            String encoded = URLEncoder.encode(yahooTicker, StandardCharsets.UTF_8);
+            String url = "https://query1.finance.yahoo.com/v8/finance/chart/" + encoded + "?range=" + range + "&interval=1d";
+            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                    .GET()
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) return null;
+
+            JsonNode root = objectMapper.readTree(response.body());
+            JsonNode result = root.path("chart").path("result");
+            if (!result.isArray() || result.isEmpty()) return null;
+
+            JsonNode r0 = result.get(0);
+            JsonNode timestamps = r0.path("timestamp");
+            JsonNode quote = r0.path("indicators").path("quote").get(0);
+            if (!timestamps.isArray() || quote == null) return null;
+
+            JsonNode opens = quote.path("open");
+            JsonNode highs = quote.path("high");
+            JsonNode lows = quote.path("low");
+            JsonNode closes = quote.path("close");
+            JsonNode volumes = quote.path("volume");
+
+            List<OhlcvBar> bars = new ArrayList<>();
+            for (int i = 0; i < timestamps.size(); i++) {
+                JsonNode cNode = closes.get(i);
+                if (cNode == null || cNode.isNull()) continue;
+                double c = cNode.asDouble();
+                if (c <= 0) continue;
+
+                double o = opens.get(i) != null && !opens.get(i).isNull() ? opens.get(i).asDouble() : c;
+                double h = highs.get(i) != null && !highs.get(i).isNull() ? highs.get(i).asDouble() : c;
+                double l = lows.get(i) != null && !lows.get(i).isNull() ? lows.get(i).asDouble() : c;
+                long v = volumes.get(i) != null && !volumes.get(i).isNull() ? volumes.get(i).asLong() : 0L;
+
+                long ts = timestamps.get(i).asLong();
+                String dateStr = Instant.ofEpochSecond(ts).atZone(IST).toLocalDate().toString();
+                bars.add(OhlcvBar.builder().date(dateStr).open(o).high(h).low(l).close(c).volume(v).build());
+            }
+            return bars;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private EvaluatedStock computeMetrics(StockMeta meta, List<OhlcvBar> bars) {
+        int n = bars.size();
+        double[] close = new double[n];
+        double[] open = new double[n];
+        double[] high = new double[n];
+        double[] low = new double[n];
+        double[] vol = new double[n];
+        for (int i = 0; i < n; i++) {
+            OhlcvBar b = bars.get(i);
+            close[i] = b.getClose();
+            open[i] = b.getOpen();
+            high[i] = b.getHigh();
+            low[i] = b.getLow();
+            vol[i] = b.getVolume();
+        }
+
+        double[] sma10 = sma(close, 10);
+        double[] sma20 = sma(close, 20);
+        double[] ema21 = ema(close, 21);
+        double[] ema50 = ema(close, 50);
+        double[] ema200 = ema(close, 200);
+
+        int last = n - 1;
+        double cVal = close[last];
+        double prevClose = close[last - 1];
+        double dayChg = round2(((cVal - prevClose) / prevClose) * 100.0);
+
+        long lastVol = Math.round(vol[last]);
+        int vStart = Math.max(0, n - 30);
+        double avgVol30 = 0.0;
+        double avgTurnover = 0.0;
+        for (int i = vStart; i < n; i++) {
+            avgVol30 += vol[i];
+            avgTurnover += close[i] * vol[i];
+        }
+        int vCnt = n - vStart;
+        avgVol30 /= vCnt;
+        double turnoverCr = round2((avgTurnover / vCnt) / 1e7);
+        double rvol30 = avgVol30 > 0 ? round2(lastVol / avgVol30) : 0.0;
+
+        // 4M (~85 trading days) rally & pullback & purple dots
+        int w4Start = Math.max(0, n - 85);
+        double low4m = Double.MAX_VALUE;
+        int low4mIdx = w4Start;
+        double high4m = 0.0;
+        int purpleDots4m = 0;
+
+        for (int i = w4Start; i < n; i++) {
+            if (low[i] < low4m) {
+                low4m = low[i];
+                low4mIdx = i;
+            }
+            if (high[i] > high4m) {
+                high4m = high[i];
+            }
+            if (i > 0 && close[i - 1] > 0) {
+                double pct = ((close[i] - close[i - 1]) / close[i - 1]) * 100.0;
+                if (Math.abs(pct) >= 5.0 && vol[i] >= 500_000) purpleDots4m++;
+            }
+        }
+        double peakAfterLow = cVal;
+        for (int i = low4mIdx; i < n; i++) {
+            if (high[i] > peakAfterLow) peakAfterLow = high[i];
+        }
+        double rally4mPct = low4m > 0 ? round1(((peakAfterLow - low4m) / low4m) * 100.0) : 0.0;
+        double pullbackPct = high4m > 0 ? round1(((high4m - cVal) / high4m) * 100.0) : 0.0;
+
+        double c3m = close[Math.max(0, n - 63)];
+        double c1m = close[Math.max(0, n - 21)];
+        double ret3m = c3m > 0 ? ((cVal - c3m) / c3m) * 100.0 : 0.0;
+        double ret1m = c1m > 0 ? ((cVal - c1m) / c1m) * 100.0 : 0.0;
+        double rsRaw = 0.6 * ret3m + 0.4 * ret1m;
+
+        double lastBarRange = low[last] > 0 ? round2(((high[last] - low[last]) / low[last]) * 100.0) : 0.0;
+        double s10 = !Double.isNaN(sma10[last]) ? sma10[last] : cVal;
+        double s20 = !Double.isNaN(sma20[last]) ? sma20[last] : cVal;
+        double s20Prev5 = last >= 5 && !Double.isNaN(sma20[last - 5]) ? sma20[last - 5] : s20;
+        double e21 = ema21[last];
+        double e50 = ema50[last];
+        double e200 = n >= 180 ? ema200[last] : Arrays.stream(close).average().orElse(cVal);
+
+        boolean above10 = cVal > s10;
+        boolean above20 = cVal > s20;
+        boolean sma20Rising = s20 > s20Prev5;
+        boolean above21 = cVal > e21;
+        boolean above50 = cVal > e50;
+        boolean above200 = cVal > e200;
+
+        // VCP Contraction
+        double rLast3 = avgRangePct(high, low, Math.max(0, n - 3), n);
+        double rPrev5 = n >= 10 ? avgRangePct(high, low, n - 8, n - 3) : lastBarRange;
+        boolean insideBar = high[last] <= high[last - 1] && low[last] >= low[last - 1];
+        boolean volDrying = lastVol < avgVol30;
+        boolean vcpContracting = (rLast3 < rPrev5 * 0.75 && lastBarRange <= 4.5)
+                || (insideBar && lastBarRange <= 4.0 && volDrying);
+
+        // 8 Entry Signals
+        List<String> signals = new ArrayList<>();
+        double prev60Hi = maxSlice(high, Math.max(0, n - 61), last);
+        if (cVal >= prev60Hi * 0.995 && dayChg > 1.5 && rvol30 >= 1.3) {
+            signals.add("STANDARD_BREAKOUT");
+        }
+
+        double boxHi = maxSlice(high, Math.max(0, n - 8), last);
+        double boxLo = minSlice(low, Math.max(0, n - 8), last);
+        double boxPct = boxLo > 0 ? ((boxHi - boxLo) / boxLo) * 100.0 : 99.0;
+        boolean near2150 = Math.abs(cVal - e21) / e21 <= 0.06 || Math.abs(cVal - e50) / e50 <= 0.06;
+        if (cVal < prev60Hi * 0.98 && boxPct <= 7.0 && near2150 && (cVal > boxHi || (lastBarRange <= 3.0 && volDrying))) {
+            signals.add("PIVOT_BREAKOUT");
+        }
+
+        boolean nearEma = (Math.abs(low[last] - e21) / e21 <= 0.03) || (Math.abs(low[last] - e50) / e50 <= 0.035);
+        if (rally4mPct >= 20.0 && nearEma && close[last] > open[last] && dayChg >= 0.3 && (above21 || above50)) {
+            signals.add("PULLBACK_EMA");
+        }
+
+        boolean dipped21 = false;
+        boolean dipped50 = false;
+        for (int i = Math.max(0, n - 5); i < last; i++) {
+            if (close[i] < ema21[i]) dipped21 = true;
+            if (close[i] < ema50[i]) dipped50 = true;
+        }
+        if (((dipped21 && above21) || (dipped50 && above50)) && dayChg > 0.5) {
+            signals.add("SHAKEOUT");
+        }
+
+        double gapToday = prevClose > 0 ? ((open[last] - prevClose) / prevClose) * 100.0 : 0.0;
+        double gapPrev = last >= 2 && close[last - 2] > 0 ? ((open[last - 1] - close[last - 2]) / close[last - 2]) * 100.0 : 0.0;
+        if ((gapToday >= 3.0 && cVal >= low[last]) || (gapPrev >= 3.0 && cVal >= low[last - 1])) {
+            signals.add("GAP_UP");
+        }
+
+        double openLowDiff = low[last] > 0 ? ((open[last] - low[last]) / low[last]) * 100.0 : 99.0;
+        if (gapToday >= 0.2 && openLowDiff <= 1.0 && cVal > high[last - 1]) {
+            signals.add("STRONG_START");
+        }
+
+        double prev21Hi = maxSlice(high, Math.max(0, n - 22), last);
+        if (cVal > prev21Hi) {
+            signals.add("ONE_MONTH_HIGH");
+        }
+
+        boolean fourRed = n >= 4;
+        if (fourRed) {
+            for (int i = n - 4; i < n; i++) {
+                if (close[i] >= open[i]) {
+                    fourRed = false;
+                    break;
+                }
+            }
+        }
+        double stretchBelow20 = s20 > 0 ? ((s20 - cVal) / s20) * 100.0 : 0.0;
+        if (fourRed && stretchBelow20 >= 15.0) {
+            signals.add("CLIMAX_REVERSAL");
+        }
+
+        double lodSl = ((cVal - low[last]) / cVal) * 100.0;
+        double suggestedSl = round1(Math.min(Math.max(lodSl, 2.0), 6.0));
+        double posSize = round1(Math.min(100.0 / suggestedSl, 35.0));
+
+        EvaluatedStock ev = new EvaluatedStock();
+        ev.symbol = meta.symbol();
+        ev.companyName = meta.name();
+        ev.sector = meta.sector();
+        ev.close = round2(cVal);
+        ev.dayChangePct = dayChg;
+        ev.volume = lastVol;
+        ev.avgVol30d = Math.round(avgVol30);
+        ev.rvol30d = rvol30;
+        ev.turnoverCr = turnoverCr;
+        ev.perf1mPct = round1(ret1m);
+        ev.perf3mPct = round1(ret3m);
+        ev.rally4mPct = rally4mPct;
+        ev.pullbackPct = pullbackPct;
+        ev.rsRaw = rsRaw;
+        ev.purpleDots4m = purpleDots4m;
+        ev.lastBarRangePct = lastBarRange;
+        ev.above10Sma = above10;
+        ev.above20Sma = above20;
+        ev.sma20Rising = sma20Rising;
+        ev.above21Ema = above21;
+        ev.above50Ema = above50;
+        ev.above200Ema = above200;
+        ev.vcpContracting = vcpContracting;
+        ev.suggestedSlPct = suggestedSl;
+        ev.posSize1pctRisk = posSize;
+        ev.entrySignals = signals;
+        ev.asOfDate = bars.get(last).getDate();
+        return ev;
+    }
+
+    private double[] sma(double[] data, int period) {
+        double[] out = new double[data.length];
+        double sum = 0.0;
+        for (int i = 0; i < data.length; i++) {
+            sum += data[i];
+            if (i >= period) sum -= data[i - period];
+            out[i] = i >= period - 1 ? sum / period : Double.NaN;
+        }
+        return out;
+    }
+
+    private double[] ema(double[] data, int period) {
+        double[] out = new double[data.length];
+        double k = 2.0 / (period + 1.0);
+        out[0] = data[0];
+        for (int i = 1; i < data.length; i++) {
+            out[i] = (data[i] * k) + (out[i - 1] * (1.0 - k));
+        }
+        return out;
+    }
+
+    private double avgRangePct(double[] high, double[] low, int from, int to) {
+        double sum = 0.0;
+        int cnt = 0;
+        for (int i = from; i < to; i++) {
+            if (low[i] > 0) {
+                sum += ((high[i] - low[i]) / low[i]) * 100.0;
+                cnt++;
+            }
+        }
+        return cnt > 0 ? sum / cnt : 0.0;
+    }
+
+    private double maxSlice(double[] arr, int from, int to) {
+        double max = 0.0;
+        for (int i = from; i < to; i++) {
+            if (arr[i] > max) max = arr[i];
+        }
+        return max;
+    }
+
+    private double minSlice(double[] arr, int from, int to) {
+        double min = Double.MAX_VALUE;
+        for (int i = from; i < to; i++) {
+            if (arr[i] < min) min = arr[i];
+        }
+        return min == Double.MAX_VALUE ? 0.0 : min;
+    }
+
+    private static double round1(double v) {
+        return Math.round(v * 10.0) / 10.0;
+    }
+
+    private static double round2(double v) {
+        return Math.round(v * 100.0) / 100.0;
+    }
+
+    private record StockMeta(String symbol, String name, String sector) {}
+
+    private static class EvaluatedStock {
+        String symbol, companyName, sector, asOfDate;
+        double close, dayChangePct, rvol30d, turnoverCr, perf1mPct, perf3mPct, rally4mPct, pullbackPct;
+        double rsRaw, rsScore, lastBarRangePct, suggestedSlPct, posSize1pctRisk;
+        long volume, avgVol30d;
+        int purpleDots4m;
+        boolean above10Sma, above20Sma, sma20Rising, above21Ema, above50Ema, above200Ema, vcpContracting;
+        List<String> entrySignals;
+
+        double rsRaw() {
+            return rsRaw;
+        }
+    }
+}
+

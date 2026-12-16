@@ -1,7 +1,10 @@
 import axios from 'axios';
 
+const rawBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081/api').replace(/\/+$/, '');
+const technicalBase = rawBase.endsWith('/v1') ? `${rawBase}/technical` : `${rawBase}/v1/technical`;
+
 const api = axios.create({
-  baseURL: 'http://localhost:8000/api/v1/technical',
+  baseURL: technicalBase,
   timeout: 30000,
 });
 
