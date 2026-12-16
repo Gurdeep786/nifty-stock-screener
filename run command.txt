@@ -1,49 +1,28 @@
 ================================================================================
- NIFTY 500 STOCK SCREENER - TERMINAL RUN COMMANDS
+ NIFTY 500 STOCK SCREENER - TERMINAL RUN COMMANDS (JAVA 21 + REACT)
 ================================================================================
 
-1. BACKEND (FastAPI Server on http://localhost:8000)
+1. BACKEND (Java 21 Spring Boot on http://localhost:8081)
 --------------------------------------------------------------------------------
 Open Terminal 1 in VS Code:
 
-• If your terminal is inside the "backend" folder (...\backend>):
-  .\venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+• From project root (...\nifty-stock-screener>):
+  powershell -ExecutionPolicy Bypass -File backend\run-dev.ps1
 
-• If your terminal is in the project root (...\nifty-stock-screener>):
-  .\venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload --port 8000
+• Or inside backend\ (...\backend>) using Maven directly:
+  mvn spring-boot:run
 
-Swagger API Docs: http://localhost:8000/docs
-Health Endpoint:  http://localhost:8000/health
+Actuator Health: http://localhost:8081/actuator/health
+H2 Console:      http://localhost:8081/h2-console
 
 
 2. FRONTEND (React / Vite Dashboard on http://localhost:5173)
 --------------------------------------------------------------------------------
-Open Terminal 2 in VS Code (+ icon in terminal bar):
+Open Terminal 2 in VS Code:
 
-• If your terminal is in the project root (...\nifty-stock-screener>):
+• From project root (...\nifty-stock-screener>):
   cd frontend
   npm run dev
 
-• If your terminal is already inside the "frontend" folder (...\frontend>):
-  npm run dev
-
 Frontend Dashboard URL: http://localhost:5173
-
-
-3. SEED DATABASE & RUN QUANT DISCOVERY SCAN (Optional)
---------------------------------------------------------------------------------
-To re-ingest latest candles and scan for breakout / momentum candidates:
-
-• From project root:
-  .\venv\Scripts\python.exe backend/seed.py
-
-• From backend folder:
-  .\venv\Scripts\python.exe seed.py
-
-
-4. RUN TEST SUITE (Optional - 100/100 Passing Tests)
---------------------------------------------------------------------------------
-• From project root:
-  .\venv\Scripts\pytest.exe backend/tests -v
 ================================================================================
-
