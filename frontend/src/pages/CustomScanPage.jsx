@@ -578,6 +578,52 @@ export function CustomScanPage() {
         ),
       },
       {
+        accessorKey: 'sector',
+        header: 'Sector',
+        size: 135,
+        Cell: ({ row }) => (
+          <Typography variant="caption" sx={{ color: '#CBD5E1', fontWeight: 500 }} noWrap title={row.original.sector || ''}>
+            {row.original.sector || '—'}
+          </Typography>
+        ),
+      },
+      {
+        id: 'cap',
+        header: 'Cap',
+        size: 72,
+        accessorFn: (row) => {
+          if (row.cap_category) return row.cap_category;
+          const mcap = Number(row.market_cap_cr);
+          if (Number.isFinite(mcap) && mcap > 0) {
+            if (mcap >= 20000) return 'Large';
+            if (mcap >= 5000) return 'Mid';
+            return 'Small';
+          }
+          const turn = Number(row.turnover_cr || 0);
+          if (turn >= 200) return 'Large';
+          if (turn >= 40) return 'Mid';
+          return 'Small';
+        },
+        Cell: ({ cell }) => {
+          const cap = cell.getValue();
+          const color = cap === 'Large' ? '#38BDF8' : cap === 'Mid' ? '#F59E0B' : '#A78BFA';
+          return (
+            <Chip
+              size="small"
+              label={cap}
+              sx={{
+                height: 20,
+                fontSize: '0.68rem',
+                fontWeight: 700,
+                bgcolor: `${color}1A`,
+                color,
+                border: `1px solid ${color}4D`,
+              }}
+            />
+          );
+        },
+      },
+      {
         accessorKey: 'close',
         header: 'Close / Turnover',
         size: 115,
