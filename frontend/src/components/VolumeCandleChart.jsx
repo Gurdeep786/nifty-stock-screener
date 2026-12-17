@@ -1,5 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { Box, Chip, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Box, Chip, IconButton, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import ZoomInIcon from '@mui/icons-material/ZoomIn';
+import ZoomOutIcon from '@mui/icons-material/ZoomOut';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import RestartAltIcon from '@mui/icons-material/RestartAlt';
+import StraightenIcon from '@mui/icons-material/Straighten';
 import {
   Bar,
   CartesianGrid,
@@ -7,6 +13,7 @@ import {
   ComposedChart,
   Legend,
   Line,
+  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip as RechartsTooltip,
@@ -155,18 +162,86 @@ export function VolumeCandleChart({
   interval = '1d',
   onIntervalChange = null,
 }) {
-  const [chartStyle, setChartStyle] = useState('volume_candles'); // 'volume_candles' | 'candles' | 'line'
+  const [chartStyle, setChartStyle] = useState('volume_candles');
   const [activeMAs, setActiveMAs] = useState(['sma20', 'ema21', 'ema50']);
   const [showPurpleDots, setShowPurpleDots] = useState(true);
+
+  // Zoom & Pan state
+  const [visibleCount, setVisibleCount] = useState(data.length || 120);
+  const [endOffset, setEndOffset] = useState(0);
+
+  // 2-Point Percentage Measurement Tool state
+  const [measureMode, setMeasureMode] = useState(false);
+  const [measurePoints, setMeasurePoints] = useState([]); // [ { date, close, index }, ... ]
+  const [hoveredCandle, setHoveredCandle] = useState(null);
+
+  useEffect(() => {
+    setVisibleCount(data.length || 120);
+    setEndOffset(0);
+    setMeasurePoints([]);
+  }, [data]);
 
   const toggleMA = (key) => {
     setActiveMAs((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   };
 
+  const handleZoomIn = () => {
+    setVisibleCount((prev) => Math.max(15, Math.round(prev * 0.72)));
+  };
+
+  const handleZoomOut = () => {
+    setVisibleCount((prev) => Math.min(data.length || 120, Math.round(prev * 1.38)));
+  };
+
+  const handlePanLeft = () => {
+    const step = Math.max(5, Math.round(visibleCount * 0.25));
+    setEndOffset((prev) => Math.min(Math.max(0, data.length - visibleCount), prev + step));
+  };
+
+  const handlePanRight = () => {
+    const step = Math.max(5, Math.round(visibleCount * 0.25));
+    setEndOffset((prev) => Math.max(0, prev - step));
+  };
+
+  const handleResetZoom = () => {
+    setVisibleCount(data.length || 120);
+    setEndOffset(0);
+  };
+
+  const handleChartClick = (state) => {
+    if (!measureMode) return;
+    const clicked = state?.activePayload?.[0]?.payload;
+    if (!clicked) return;
+    const idx = data.findIndex((item) => item.date === clicked.date);
+    const point = { date: clicked.date, close: Number(clicked.close), index: idx };
+
+    setMeasurePoints((prev) => {
+      if (prev.length === 0 || prev.length >= 2) return [point];
+      return [prev[0], point];
+    });
+  };
+
+  const measurement = useMemo(() => {
+    if (measurePoints.length !== 2) return null;
+    const [a, b] = measurePoints;
+    const first = a.index <= b.index ? a : b;
+    const second = a.index <= b.index ? b : a;
+    const diff = second.close - first.close;
+    const pct = first.close > 0 ? (diff / first.close) * 100 : 0;
+    const bars = Math.abs(second.index - first.index);
+    return { first, second, diff, pct, bars };
+  }, [measurePoints]);
+
   const { enrichedData, avgVol30, yMin, yMax } = useMemo(() => {
     if (!data || !data.length) {
       return { enrichedData: [], avgVol30: 0, yMin: 'auto', yMax: 'auto' };
     }
+    const total = data.length;
+    const safeVisible = Math.max(10, Math.min(visibleCount, total));
+    const endIdx = Math.max(safeVisible, total - endOffset);
+    const startIdx = Math.max(0, endIdx - safeVisible);
+    const sliced = data.slice(startIdx, endIdx);
+
     const tail30 = data.slice(-30);
     const meanVol =
       tail30.reduce((acc, item) => acc + (Number(item.volume) || 0), 0) / Math.max(tail30.length, 1);
@@ -174,7 +249,7 @@ export function VolumeCandleChart({
     let minPrice = Infinity;
     let maxPrice = -Infinity;
 
-    const mapped = data.map((d) => {
+    const mapped = sliced.map((d) => {
       const lo = Number(d.low ?? d.close);
       const hi = Number(d.high ?? d.close);
       if (lo < minPrice) minPrice = lo;
@@ -200,13 +275,21 @@ export function VolumeCandleChart({
       yMin: Number.isFinite(minPrice) ? Math.floor((minPrice - pad) * 100) / 100 : 'auto',
       yMax: Number.isFinite(maxPrice) ? Math.ceil((maxPrice + pad) * 100) / 100 : 'auto',
     };
-  }, [data]);
+  }, [data, visibleCount, endOffset]);
 
   if (!enrichedData.length) return null;
 
+  const activeCandle = hoveredCandle || enrichedData[enrichedData.length - 1];
+  const activePct =
+    activeCandle?.day_change_pct !== undefined && activeCandle?.day_change_pct !== null
+      ? Number(activeCandle.day_change_pct)
+      : Number(activeCandle?.open) > 0
+        ? ((Number(activeCandle.close) - Number(activeCandle.open)) / Number(activeCandle.open)) * 100
+        : 0;
+
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-      {/* Row 1: Chart Mode + Timeframes + 30D Avg Vol */}
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.15 }}>
+      {/* Row 1: Chart Mode + Timeframes + Zoom/Pan + % Measure */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           <ToggleButtonGroup
@@ -218,9 +301,9 @@ export function VolumeCandleChart({
             }}
             sx={{
               '& .MuiToggleButton-root': {
-                px: 1.15,
+                px: 1.1,
                 py: 0.35,
-                fontSize: '0.74rem',
+                fontSize: '0.73rem',
                 textTransform: 'none',
                 color: '#94A3B8',
                 borderColor: 'rgba(0, 194, 255, 0.2)',
@@ -247,9 +330,9 @@ export function VolumeCandleChart({
               }}
               sx={{
                 '& .MuiToggleButton-root': {
-                  px: 1,
+                  px: 0.95,
                   py: 0.35,
-                  fontSize: '0.73rem',
+                  fontSize: '0.72rem',
                   textTransform: 'none',
                   color: '#94A3B8',
                   borderColor: 'rgba(0, 194, 255, 0.2)',
@@ -270,38 +353,92 @@ export function VolumeCandleChart({
           )}
         </Box>
 
-        <Typography variant="caption" sx={{ color: '#94A3B8' }}>
-          Avg Vol (30 bars): <strong style={{ color: '#00C2FF' }}>{formatVolume(avgVol30)}</strong>
-        </Typography>
+        {/* Zoom / Pan / % Measure Controls */}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+          <Tooltip title="Measure % between 2 candles (click start & end candle)">
+            <Chip
+              clickable
+              size="small"
+              icon={<StraightenIcon sx={{ fontSize: '15px !important' }} />}
+              label={measureMode ? 'Measuring (Click 2 pts)' : '% Measure'}
+              onClick={() => {
+                setMeasureMode((m) => !m);
+                setMeasurePoints([]);
+              }}
+              sx={{
+                height: 26,
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                bgcolor: measureMode ? 'rgba(0, 229, 163, 0.2)' : 'rgba(15,23,42,0.75)',
+                color: measureMode ? '#00E5A3' : '#CBD5E1',
+                border: measureMode ? '1px solid rgba(0, 229, 163, 0.6)' : '1px solid rgba(148,163,184,0.22)',
+              }}
+            />
+          </Tooltip>
+
+          <Tooltip title="Pan Left (Earlier)">
+            <span>
+              <IconButton size="small" onClick={handlePanLeft} disabled={endOffset >= data.length - visibleCount} sx={{ color: '#CBD5E1' }}>
+                <ChevronLeftIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title="Zoom In (Fewer, Larger Candles)">
+            <span>
+              <IconButton size="small" onClick={handleZoomIn} disabled={visibleCount <= 15} sx={{ color: '#00C2FF' }}>
+                <ZoomInIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title="Zoom Out (More History)">
+            <span>
+              <IconButton size="small" onClick={handleZoomOut} disabled={visibleCount >= data.length} sx={{ color: '#00C2FF' }}>
+                <ZoomOutIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title="Pan Right (Latest)">
+            <span>
+              <IconButton size="small" onClick={handlePanRight} disabled={endOffset === 0} sx={{ color: '#CBD5E1' }}>
+                <ChevronRightIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title="Reset Zoom">
+            <IconButton size="small" onClick={handleResetZoom} sx={{ color: '#94A3B8' }}>
+              <RestartAltIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </Box>
       </Box>
 
       {/* Row 2: Customizable SMA / EMA & Purple Dot Toggles */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.65, flexWrap: 'wrap' }}>
-        <Typography variant="caption" sx={{ color: '#64748B', fontWeight: 700, mr: 0.3 }}>
-          OVERLAYS:
-        </Typography>
-        {MA_OVERLAYS.map((ma) => {
-          const active = activeMAs.includes(ma.key);
-          return (
-            <Chip
-              key={ma.key}
-              clickable
-              size="small"
-              label={ma.label}
-              onClick={() => toggleMA(ma.key)}
-              sx={{
-                height: 22,
-                fontSize: '0.7rem',
-                fontWeight: active ? 700 : 500,
-                bgcolor: active ? `${ma.color}22` : 'rgba(15,23,42,0.6)',
-                color: active ? ma.color : '#64748B',
-                border: active ? `1px solid ${ma.color}88` : '1px solid rgba(148,163,184,0.16)',
-              }}
-            />
-          );
-        })}
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexWrap: 'wrap' }}>
+          <Typography variant="caption" sx={{ color: '#64748B', fontWeight: 700, mr: 0.3 }}>
+            OVERLAYS:
+          </Typography>
+          {MA_OVERLAYS.map((ma) => {
+            const active = activeMAs.includes(ma.key);
+            return (
+              <Chip
+                key={ma.key}
+                clickable
+                size="small"
+                label={ma.label}
+                onClick={() => toggleMA(ma.key)}
+                sx={{
+                  height: 22,
+                  fontSize: '0.7rem',
+                  fontWeight: active ? 700 : 500,
+                  bgcolor: active ? `${ma.color}22` : 'rgba(15,23,42,0.6)',
+                  color: active ? ma.color : '#64748B',
+                  border: active ? `1px solid ${ma.color}88` : '1px solid rgba(148,163,184,0.16)',
+                }}
+              />
+            );
+          })}
 
-        <Tooltip title="Toggle Purple Dots (>=5% move on >=5L shares)">
           <Chip
             clickable
             size="small"
@@ -316,13 +453,117 @@ export function VolumeCandleChart({
               border: showPurpleDots ? '1px solid rgba(192, 132, 252, 0.5)' : '1px solid rgba(148,163,184,0.16)',
             }}
           />
-        </Tooltip>
+        </Box>
+
+        <Typography variant="caption" sx={{ color: '#94A3B8' }}>
+          Avg Vol: <strong style={{ color: '#00C2FF' }}>{formatVolume(avgVol30)}</strong> • {enrichedData.length}/{data.length} bars
+        </Typography>
       </Box>
 
-      {/* Price + Moving Averages + Volume Candlestick Chart */}
-      <Box sx={{ width: '100%', height: priceHeight }}>
+      {/* 2-Point Percentage Measurement Result Strip */}
+      {measureMode && (
+        <Box
+          sx={{
+            px: 1.5,
+            py: 0.7,
+            borderRadius: 1.5,
+            bgcolor: 'rgba(11, 18, 34, 0.9)',
+            border: '1px solid rgba(0, 194, 255, 0.3)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 1,
+          }}
+        >
+          {measurePoints.length === 0 && (
+            <Typography variant="caption" sx={{ color: '#94A3B8' }}>
+              Click any <strong>first candle</strong> on the price chart to start measuring...
+            </Typography>
+          )}
+          {measurePoints.length === 1 && (
+            <Typography variant="caption" sx={{ color: '#00C2FF' }}>
+              Start: <strong>{measurePoints[0].date}</strong> (₹{measurePoints[0].close.toFixed(2)}) — now click a <strong>second candle</strong>.
+            </Typography>
+          )}
+          {measurement && (
+            <Typography variant="caption" sx={{ color: '#F8FAFC' }}>
+              <strong>{measurement.first.date}</strong> (₹{measurement.first.close.toFixed(2)}) →{' '}
+              <strong>{measurement.second.date}</strong> (₹{measurement.second.close.toFixed(2)}):{' '}
+              <strong style={{ color: measurement.pct >= 0 ? '#00E5A3' : '#FF4D6D', fontSize: '0.82rem' }}>
+                {measurement.pct >= 0 ? '+' : ''}
+                {measurement.pct.toFixed(2)}% ({measurement.diff >= 0 ? '+' : ''}₹{measurement.diff.toFixed(2)})
+              </strong>{' '}
+              • {measurement.bars} bars
+            </Typography>
+          )}
+          {measurePoints.length > 0 && (
+            <Chip
+              size="small"
+              label="Clear"
+              onClick={() => setMeasurePoints([])}
+              sx={{ height: 20, fontSize: '0.68rem', color: '#CBD5E1' }}
+            />
+          )}
+        </Box>
+      )}
+
+      {/* Price + Moving Averages + Volume Candlestick Chart (Single Screen, No Bottom Volume Bars) */}
+      <Box
+        onWheel={(e) => {
+          if (e.deltaY < 0) handleZoomIn();
+          else if (e.deltaY > 0) handleZoomOut();
+        }}
+        sx={{ position: 'relative', width: '100%', height: priceHeight, cursor: measureMode ? 'crosshair' : 'default' }}
+      >
+        {/* Groww-style Top-Left OHLCV HUD */}
+        {activeCandle && (
+          <Box
+            sx={{
+              position: 'absolute',
+              top: 6,
+              left: 10,
+              zIndex: 5,
+              pointerEvents: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 1.25,
+              px: 1.2,
+              py: 0.45,
+              borderRadius: 1,
+              bgcolor: 'rgba(11, 18, 34, 0.78)',
+              border: '1px solid rgba(148, 163, 184, 0.16)',
+              backdropFilter: 'blur(4px)',
+              fontSize: '0.73rem',
+            }}
+          >
+            <span style={{ color: '#94A3B8', fontWeight: 600 }}>{activeCandle.date}</span>
+            <span style={{ color: '#CBD5E1' }}>O <strong style={{ color: '#F8FAFC' }}>₹{Number(activeCandle.open).toFixed(2)}</strong></span>
+            <span style={{ color: '#CBD5E1' }}>H <strong style={{ color: '#F8FAFC' }}>₹{Number(activeCandle.high).toFixed(2)}</strong></span>
+            <span style={{ color: '#CBD5E1' }}>L <strong style={{ color: '#F8FAFC' }}>₹{Number(activeCandle.low).toFixed(2)}</strong></span>
+            <span style={{ color: '#CBD5E1' }}>C <strong style={{ color: '#F8FAFC' }}>₹{Number(activeCandle.close).toFixed(2)}</strong></span>
+            <strong style={{ color: activePct >= 0 ? '#00E5A3' : '#FF4D6D' }}>
+              {activePct >= 0 ? '+' : ''}{activePct.toFixed(2)}%
+            </strong>
+            <span style={{ color: '#CBD5E1' }}>
+              Vol <strong style={{ color: '#00C2FF' }}>{formatVolume(activeCandle.volume)}</strong>{' '}
+              <span style={{ color: '#64748B' }}>({Number(activeCandle.rvol || 1).toFixed(2)}x)</span>
+            </span>
+          </Box>
+        )}
+
         <ResponsiveContainer>
-          <ComposedChart data={enrichedData} margin={{ top: 10, right: 12, left: 4, bottom: 0 }}>
+          <ComposedChart
+            data={enrichedData}
+            onClick={handleChartClick}
+            onMouseMove={(state) => {
+              const pt = state?.activePayload?.[0]?.payload;
+              if (pt) setHoveredCandle(pt);
+            }}
+            onMouseLeave={() => setHoveredCandle(null)}
+            margin={{ top: 34, right: 12, left: 4, bottom: 0 }}
+          >
             <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
             <XAxis
               dataKey="date"
@@ -331,8 +572,38 @@ export function VolumeCandleChart({
               tickFormatter={(d) => (typeof d === 'string' && d.length === 10 ? d.slice(5) : d)}
             />
             <YAxis domain={[yMin, yMax]} tick={{ fill: '#94A3B8', fontSize: 11 }} width={60} orientation="right" />
-            <RechartsTooltip content={<CustomCandleTooltip />} />
+            <RechartsTooltip
+              content={() => null}
+              cursor={{ stroke: 'rgba(148, 163, 184, 0.45)', strokeDasharray: '3 3' }}
+            />
             <Legend wrapperStyle={{ fontSize: 12 }} />
+
+            {measurement && (
+              <ReferenceArea
+                x1={measurement.first.date}
+                x2={measurement.second.date}
+                fill={measurement.pct >= 0 ? '#00E5A3' : '#FF4D6D'}
+                fillOpacity={0.14}
+                stroke={measurement.pct >= 0 ? '#00E5A3' : '#FF4D6D'}
+                strokeOpacity={0.45}
+                label={{
+                  value: `${measurement.pct >= 0 ? '+' : ''}${measurement.pct.toFixed(2)}%  (${measurement.diff >= 0 ? '+' : ''}₹${measurement.diff.toFixed(2)})  •  ${measurement.bars} bars`,
+                  position: 'insideTop',
+                  fill: '#F8FAFC',
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              />
+            )}
+            {measurePoints.map((pt, i) => (
+              <ReferenceLine
+                key={`mp-${i}`}
+                y={pt.close}
+                stroke="#00C2FF"
+                strokeDasharray="3 3"
+                strokeOpacity={0.7}
+              />
+            ))}
 
             {chartStyle === 'line' ? (
               <Line type="monotone" dataKey="close" name="Close" stroke="#F8FAFC" strokeWidth={2} dot={false} />
@@ -357,43 +628,6 @@ export function VolumeCandleChart({
                 dot={false}
               />
             ))}
-          </ComposedChart>
-        </ResponsiveContainer>
-      </Box>
-
-      {/* Color-Coded Volume Panel */}
-      <Box sx={{ width: '100%', height: volumeHeight }}>
-        <ResponsiveContainer>
-          <ComposedChart data={enrichedData} margin={{ top: 4, right: 12, left: 4, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.08)" />
-            <XAxis dataKey="date" hide />
-            <YAxis
-              tick={{ fill: '#94A3B8', fontSize: 10 }}
-              width={60}
-              orientation="right"
-              tickFormatter={(v) => formatVolume(v)}
-            />
-            <RechartsTooltip
-              formatter={(v) => formatVolume(v)}
-              contentStyle={{
-                backgroundColor: '#0B1222',
-                border: '1px solid rgba(0, 194, 255, 0.28)',
-                borderRadius: 8,
-                fontSize: 12,
-              }}
-            />
-            {avgVol30 > 0 && (
-              <ReferenceLine y={avgVol30} stroke="#00C2FF" strokeDasharray="3 3" strokeOpacity={0.75} />
-            )}
-            <Bar dataKey="volume" name="Volume" isAnimationActive={false}>
-              {enrichedData.map((entry, idx) => (
-                <Cell
-                  key={`vol-${idx}`}
-                  fill={entry.isUp ? '#00E5A3' : '#FF4D6D'}
-                  fillOpacity={entry.rvol >= 2 ? 0.92 : 0.6}
-                />
-              ))}
-            </Bar>
           </ComposedChart>
         </ResponsiveContainer>
       </Box>

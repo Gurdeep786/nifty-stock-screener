@@ -37,6 +37,8 @@ import TuneIcon from '@mui/icons-material/Tune';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
+import FullscreenIcon from '@mui/icons-material/Fullscreen';
+import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import {
@@ -278,6 +280,7 @@ export function CustomScanPage() {
 
   // Quick Chart Modal
   const [chartSymbol, setChartSymbol] = useState(null);
+  const [chartFullScreen, setChartFullScreen] = useState(false);
   const [chartInterval, setChartInterval] = useState('1d');
   const [chartData, setChartData] = useState([]);
   const [chartLoading, setChartLoading] = useState(false);
@@ -1809,9 +1812,13 @@ export function CustomScanPage() {
       {/* Quick Chart Modal */}
       <Dialog
         open={Boolean(chartSymbol)}
-        onClose={() => setChartSymbol(null)}
-        maxWidth="md"
+        onClose={() => {
+          setChartSymbol(null);
+          setChartFullScreen(false);
+        }}
+        maxWidth="lg"
         fullWidth
+        fullScreen={chartFullScreen}
         PaperProps={{
           sx: {
             bgcolor: '#0F172A',
@@ -1831,9 +1838,22 @@ export function CustomScanPage() {
               </Typography>
             )}
           </Box>
-          <IconButton onClick={() => setChartSymbol(null)} sx={{ color: '#94A3B8' }}>
-            <CloseIcon />
-          </IconButton>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <Tooltip title={chartFullScreen ? 'Exit Full Screen' : 'Full Screen'}>
+              <IconButton onClick={() => setChartFullScreen((f) => !f)} sx={{ color: '#00C2FF' }}>
+                {chartFullScreen ? <FullscreenExitIcon /> : <FullscreenIcon />}
+              </IconButton>
+            </Tooltip>
+            <IconButton
+              onClick={() => {
+                setChartSymbol(null);
+                setChartFullScreen(false);
+              }}
+              sx={{ color: '#94A3B8' }}
+            >
+              <CloseIcon />
+            </IconButton>
+          </Box>
         </DialogTitle>
         <DialogContent>
           {chartLoading ? (
@@ -1846,8 +1866,8 @@ export function CustomScanPage() {
             <Box sx={{ pt: 1 }}>
               <VolumeCandleChart
                 data={chartData}
-                priceHeight={340}
-                volumeHeight={125}
+                priceHeight={chartFullScreen ? 520 : 340}
+                volumeHeight={chartFullScreen ? 160 : 125}
                 interval={chartInterval}
                 onIntervalChange={(tf) => fetchChartCandles(chartSymbol, tf)}
               />
