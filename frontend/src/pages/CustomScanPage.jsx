@@ -545,35 +545,21 @@ export function CustomScanPage() {
         header: 'Instrument',
         size: 165,
         Cell: ({ row }) => (
-          <Box>
-            <Typography variant="body2" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
-              {row.original.symbol}
-            </Typography>
-            <Typography variant="caption" sx={{ color: '#94A3B8', display: 'block', maxWidth: 155 }} noWrap>
-              {row.original.company_name}
-            </Typography>
-          </Box>
-        ),
-      },
-      {
-        id: 'chart_action',
-        header: 'Chart',
-        size: 48,
-        grow: false,
-        enableSorting: false,
-        enableColumnFilter: false,
-        enableColumnActions: false,
-        muiTableHeadCellProps: { align: 'center', sx: { px: 0.5 } },
-        muiTableBodyCellProps: { align: 'center', sx: { px: 0.5 } },
-        Cell: ({ row }) => (
-          <Tooltip title="Inspect Volume Candles & Moving Averages">
-            <IconButton
-              size="small"
+          <Tooltip title="Click to open Quick Chart">
+            <Box
               onClick={() => openQuickChart(row.original)}
-              sx={{ color: '#38BDF8', bgcolor: 'rgba(56,189,248,0.1)' }}
+              sx={{
+                cursor: 'pointer',
+                '&:hover .sym-title': { color: '#38BDF8', textDecoration: 'underline' },
+              }}
             >
-              <ShowChartIcon fontSize="small" />
-            </IconButton>
+              <Typography className="sym-title" variant="body2" sx={{ fontWeight: 700, color: '#F8FAFC', transition: 'color 0.15s' }}>
+                {row.original.symbol}
+              </Typography>
+              <Typography variant="caption" sx={{ color: '#94A3B8', display: 'block', maxWidth: 155 }} noWrap>
+                {row.original.company_name}
+              </Typography>
+            </Box>
           </Tooltip>
         ),
       },
