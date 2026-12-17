@@ -17,6 +17,7 @@ import { TrendPill } from '../components/TrendPill';
 import { BreakoutPill } from '../components/BreakoutPill';
 import { StockNewsSection } from '../news/components/StockNewsSection';
 import { StockOwnershipSection } from '../ownership/components/StockOwnershipSection';
+import { VolumeCandleChart } from '../components/VolumeCandleChart';
 
 export const StockDetailPage = ({ symbol: initialSymbol, onNavigateToFundamental }) => {
   const [symbol, setSymbol] = useState(initialSymbol || 'RELIANCE');
@@ -133,56 +134,14 @@ export const StockDetailPage = ({ symbol: initialSymbol, onNavigateToFundamental
         <Grid container spacing={3}>
           {/* Left Column: Charts */}
           <Grid item xs={12} lg={8}>
-            {/* Price Chart */}
+            {/* Price & Volume Candlestick Chart */}
             <Paper sx={{ p: 2.5, mb: 3 }}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
                 <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                  Historical Price & Moving Average Structure (60 Days)
+                  Price, Moving Averages &amp; Volume Candles (60 Days)
                 </Typography>
-                <Box sx={{ display: 'flex', gap: 2 }}>
-                  <Typography variant="caption" sx={{ color: '#38BDF8' }}>● Close</Typography>
-                  <Typography variant="caption" sx={{ color: '#F59E0B' }}>● EMA 20</Typography>
-                  <Typography variant="caption" sx={{ color: '#10B981' }}>● EMA 50</Typography>
-                </Box>
               </Box>
-
-              <Box sx={{ height: 320 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={candles} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                    <XAxis dataKey="date" stroke="#64748B" fontSize={13} tickFormatter={(d) => d.slice(5)} />
-                    <YAxis domain={['auto', 'auto']} stroke="#64748B" fontSize={13} orientation="right" />
-                    <Tooltip
-                      contentStyle={{ backgroundColor: '#1E293B', borderColor: 'rgba(255,255,255,0.1)', fontSize: 13 }}
-                    />
-                    <Line type="monotone" dataKey="close" stroke="#38BDF8" strokeWidth={2} dot={false} name="Close Price" />
-                    {indicators?.high_20d && (
-                      <ReferenceLine y={indicators.high_20d} stroke="#EF4444" strokeDasharray="3 3" label="20d Resistance" />
-                    )}
-                    {indicators?.low_20d && (
-                      <ReferenceLine y={indicators.low_20d} stroke="#10B981" strokeDasharray="3 3" label="20d Support" />
-                    )}
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </Box>
-            </Paper>
-
-            {/* Volume Subchart */}
-            <Paper sx={{ p: 2.5 }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5 }}>
-                Daily Volume & Participation
-              </Typography>
-              <Box sx={{ height: 160 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={candles} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                    <XAxis dataKey="date" stroke="#64748B" fontSize={12} tickFormatter={(d) => d.slice(5)} />
-                    <YAxis stroke="#64748B" fontSize={12} orientation="right" />
-                    <Tooltip contentStyle={{ backgroundColor: '#1E293B', fontSize: 12 }} />
-                    <Bar dataKey="volume" fill="#06B6D4" name="Volume" />
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </Box>
+              <VolumeCandleChart data={candles} priceHeight={320} volumeHeight={150} />
             </Paper>
           </Grid>
 

@@ -1,0 +1,402 @@
+import React, { useMemo, useState } from 'react';
+import { Box, Chip, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import {
+  Bar,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  Legend,
+  Line,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip as RechartsTooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+
+const TIMEFRAMES = [
+  { key: '1m', label: '1m' },
+  { key: '5m', label: '5m' },
+  { key: '15m', label: '15m' },
+  { key: '1h', label: '1H' },
+  { key: '1d', label: '1D' },
+  { key: '1wk', label: '1W' },
+  { key: '1mo', label: '1M' },
+];
+
+const MA_OVERLAYS = [
+  { key: 'sma10', label: 'SMA 10', color: '#F472B6', dash: '2 2' },
+  { key: 'sma20', label: 'SMA 20', color: '#00E5A3', dash: undefined },
+  { key: 'sma50', label: 'SMA 50', color: '#38BDF8', dash: undefined },
+  { key: 'sma200', label: 'SMA 200', color: '#A855F7', dash: undefined },
+  { key: 'ema10', label: 'EMA 10', color: '#FB7185', dash: '4 2' },
+  { key: 'ema20', label: 'EMA 20', color: '#2DD4BF', dash: '4 2' },
+  { key: 'ema21', label: 'EMA 21', color: '#00C2FF', dash: '4 2' },
+  { key: 'ema50', label: 'EMA 50', color: '#FFB020', dash: undefined },
+  { key: 'ema200', label: 'EMA 200', color: '#E879F9', dash: '5 3' },
+];
+
+const formatVolume = (vol) => {
+  if (vol === null || vol === undefined) return '-';
+  if (vol >= 10000000) return `${(vol / 10000000).toFixed(2)} Cr`;
+  if (vol >= 100000) return `${(vol / 100000).toFixed(2)} L`;
+  return Number(vol).toLocaleString('en-IN');
+};
+
+function CandleShape(props) {
+  const { x, y, width, height, payload, volumeWeighted, showPurpleDots } = props;
+  if (!payload || x === undefined || y === undefined || width === undefined || height === undefined) {
+    return null;
+  }
+  const { open, high, low, close, rvol = 1, purple_dot: purpleDot, isUp: rowIsUp, day_change_pct: dayChg } = payload;
+  if (high === undefined || low === undefined || open === undefined || close === undefined) {
+    return null;
+  }
+
+  const isUp = rowIsUp !== undefined ? rowIsUp : (dayChg !== undefined ? Number(dayChg) >= 0 : close >= open);
+  const color = isUp ? '#00E5A3' : '#FF4D6D';
+  const centerX = x + width / 2;
+
+  const span = high - low;
+  const ratio = span > 0 ? height / span : 0;
+  const yOpen = span > 0 ? y + (high - open) * ratio : y;
+  const yClose = span > 0 ? y + (high - close) * ratio : y;
+  const bodyTop = Math.min(yOpen, yClose);
+  const bodyHeight = Math.max(Math.abs(yClose - yOpen), 1.6);
+
+  const baseWidth = Math.max(width, 4);
+  let candleWidth = Math.max(3, baseWidth * 0.72);
+  if (volumeWeighted) {
+    const scale = Math.min(Math.max(0.32 + rvol * 0.44, 0.34), 1.55);
+    candleWidth = Math.max(2.2, baseWidth * scale);
+  }
+
+  return (
+    <g>
+      <line x1={centerX} y1={y} x2={centerX} y2={y + height} stroke={color} strokeWidth={1.35} />
+      <rect
+        x={centerX - candleWidth / 2}
+        y={bodyTop}
+        width={candleWidth}
+        height={bodyHeight}
+        fill={color}
+        fillOpacity={isUp ? 0.92 : 0.95}
+        stroke={color}
+        strokeWidth={0.8}
+        rx={1}
+      />
+      {showPurpleDots && purpleDot && (
+        <circle
+          cx={centerX}
+          cy={Math.max(y - 7, 5)}
+          r={3.5}
+          fill="#C084FC"
+          stroke="#060913"
+          strokeWidth={1.1}
+        />
+      )}
+    </g>
+  );
+}
+
+function CustomCandleTooltip({ active, payload }) {
+  if (!active || !payload || !payload.length) return null;
+  const d = payload[0]?.payload;
+  if (!d) return null;
+  const pct = d.day_change_pct ?? (d.open > 0 ? ((d.close - d.open) / d.open) * 100 : 0);
+  const isUp = Number(pct) >= 0;
+
+  return (
+    <Box
+      sx={{
+        bgcolor: 'rgba(11, 18, 34, 0.96)',
+        border: '1px solid rgba(0, 194, 255, 0.3)',
+        borderRadius: 1.5,
+        p: 1.25,
+        minWidth: 205,
+        boxShadow: '0 8px 24px rgba(0,0,0,0.65)',
+      }}
+    >
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.6 }}>
+        <Typography variant="caption" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
+          {d.date}
+        </Typography>
+        <Typography variant="caption" sx={{ fontWeight: 700, color: isUp ? '#00E5A3' : '#FF4D6D' }}>
+          {pct >= 0 ? '+' : ''}
+          {Number(pct).toFixed(2)}%
+        </Typography>
+      </Box>
+
+      <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.35, fontSize: '0.73rem', color: '#CBD5E1' }}>
+        <span>O: ₹{Number(d.open).toFixed(2)}</span>
+        <span>H: ₹{Number(d.high).toFixed(2)}</span>
+        <span>L: ₹{Number(d.low).toFixed(2)}</span>
+        <span style={{ fontWeight: 700, color: '#F8FAFC' }}>C: ₹{Number(d.close).toFixed(2)}</span>
+      </Box>
+
+      <Box sx={{ mt: 0.7, pt: 0.6, borderTop: '1px solid rgba(148,163,184,0.16)', fontSize: '0.72rem', color: '#94A3B8' }}>
+        <div>
+          Vol: <strong style={{ color: '#00C2FF' }}>{formatVolume(d.volume)}</strong> ({Number(d.rvol || 1).toFixed(2)}x avg)
+        </div>
+        {d.purple_dot && (
+          <div style={{ color: '#C084FC', fontWeight: 700, marginTop: 2 }}>
+            ● High-Momentum (&gt;=5% &amp; &gt;=5L Vol)
+          </div>
+        )}
+      </Box>
+    </Box>
+  );
+}
+
+export function VolumeCandleChart({
+  data = [],
+  priceHeight = 320,
+  volumeHeight = 120,
+  interval = '1d',
+  onIntervalChange = null,
+}) {
+  const [chartStyle, setChartStyle] = useState('volume_candles'); // 'volume_candles' | 'candles' | 'line'
+  const [activeMAs, setActiveMAs] = useState(['sma20', 'ema21', 'ema50']);
+  const [showPurpleDots, setShowPurpleDots] = useState(true);
+
+  const toggleMA = (key) => {
+    setActiveMAs((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
+
+  const { enrichedData, avgVol30, yMin, yMax } = useMemo(() => {
+    if (!data || !data.length) {
+      return { enrichedData: [], avgVol30: 0, yMin: 'auto', yMax: 'auto' };
+    }
+    const tail30 = data.slice(-30);
+    const meanVol =
+      tail30.reduce((acc, item) => acc + (Number(item.volume) || 0), 0) / Math.max(tail30.length, 1);
+
+    let minPrice = Infinity;
+    let maxPrice = -Infinity;
+
+    const mapped = data.map((d) => {
+      const lo = Number(d.low ?? d.close);
+      const hi = Number(d.high ?? d.close);
+      if (lo < minPrice) minPrice = lo;
+      if (hi > maxPrice) maxPrice = hi;
+      const vol = Number(d.volume) || 0;
+      const rvol = meanVol > 0 ? vol / meanVol : 1;
+      const isUp =
+        d.day_change_pct !== undefined && d.day_change_pct !== null
+          ? Number(d.day_change_pct) >= 0
+          : Number(d.close) >= Number(d.open ?? d.close);
+      return {
+        ...d,
+        hlRange: [lo, hi],
+        rvol,
+        isUp,
+      };
+    });
+
+    const pad = Number.isFinite(maxPrice - minPrice) ? (maxPrice - minPrice) * 0.06 : 0;
+    return {
+      enrichedData: mapped,
+      avgVol30: Math.round(meanVol),
+      yMin: Number.isFinite(minPrice) ? Math.floor((minPrice - pad) * 100) / 100 : 'auto',
+      yMax: Number.isFinite(maxPrice) ? Math.ceil((maxPrice + pad) * 100) / 100 : 'auto',
+    };
+  }, [data]);
+
+  if (!enrichedData.length) return null;
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+      {/* Row 1: Chart Mode + Timeframes + 30D Avg Vol */}
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={chartStyle}
+            onChange={(_, val) => {
+              if (val) setChartStyle(val);
+            }}
+            sx={{
+              '& .MuiToggleButton-root': {
+                px: 1.15,
+                py: 0.35,
+                fontSize: '0.74rem',
+                textTransform: 'none',
+                color: '#94A3B8',
+                borderColor: 'rgba(0, 194, 255, 0.2)',
+                '&.Mui-selected': {
+                  bgcolor: 'rgba(0, 229, 163, 0.16)',
+                  color: '#00E5A3',
+                  fontWeight: 700,
+                },
+              },
+            }}
+          >
+            <ToggleButton value="volume_candles">Volume Candles</ToggleButton>
+            <ToggleButton value="candles">Candles</ToggleButton>
+            <ToggleButton value="line">Line</ToggleButton>
+          </ToggleButtonGroup>
+
+          {onIntervalChange && (
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={interval}
+              onChange={(_, val) => {
+                if (val) onIntervalChange(val);
+              }}
+              sx={{
+                '& .MuiToggleButton-root': {
+                  px: 1,
+                  py: 0.35,
+                  fontSize: '0.73rem',
+                  textTransform: 'none',
+                  color: '#94A3B8',
+                  borderColor: 'rgba(0, 194, 255, 0.2)',
+                  '&.Mui-selected': {
+                    bgcolor: 'rgba(0, 194, 255, 0.18)',
+                    color: '#00C2FF',
+                    fontWeight: 700,
+                  },
+                },
+              }}
+            >
+              {TIMEFRAMES.map((tf) => (
+                <ToggleButton key={tf.key} value={tf.key}>
+                  {tf.label}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+          )}
+        </Box>
+
+        <Typography variant="caption" sx={{ color: '#94A3B8' }}>
+          Avg Vol (30 bars): <strong style={{ color: '#00C2FF' }}>{formatVolume(avgVol30)}</strong>
+        </Typography>
+      </Box>
+
+      {/* Row 2: Customizable SMA / EMA & Purple Dot Toggles */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.65, flexWrap: 'wrap' }}>
+        <Typography variant="caption" sx={{ color: '#64748B', fontWeight: 700, mr: 0.3 }}>
+          OVERLAYS:
+        </Typography>
+        {MA_OVERLAYS.map((ma) => {
+          const active = activeMAs.includes(ma.key);
+          return (
+            <Chip
+              key={ma.key}
+              clickable
+              size="small"
+              label={ma.label}
+              onClick={() => toggleMA(ma.key)}
+              sx={{
+                height: 22,
+                fontSize: '0.7rem',
+                fontWeight: active ? 700 : 500,
+                bgcolor: active ? `${ma.color}22` : 'rgba(15,23,42,0.6)',
+                color: active ? ma.color : '#64748B',
+                border: active ? `1px solid ${ma.color}88` : '1px solid rgba(148,163,184,0.16)',
+              }}
+            />
+          );
+        })}
+
+        <Tooltip title="Toggle Purple Dots (>=5% move on >=5L shares)">
+          <Chip
+            clickable
+            size="small"
+            label="● Purple Dots"
+            onClick={() => setShowPurpleDots((v) => !v)}
+            sx={{
+              height: 22,
+              fontSize: '0.7rem',
+              fontWeight: showPurpleDots ? 700 : 500,
+              bgcolor: showPurpleDots ? 'rgba(192, 132, 252, 0.16)' : 'rgba(15,23,42,0.6)',
+              color: showPurpleDots ? '#C084FC' : '#64748B',
+              border: showPurpleDots ? '1px solid rgba(192, 132, 252, 0.5)' : '1px solid rgba(148,163,184,0.16)',
+            }}
+          />
+        </Tooltip>
+      </Box>
+
+      {/* Price + Moving Averages + Volume Candlestick Chart */}
+      <Box sx={{ width: '100%', height: priceHeight }}>
+        <ResponsiveContainer>
+          <ComposedChart data={enrichedData} margin={{ top: 10, right: 12, left: 4, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
+            <XAxis
+              dataKey="date"
+              tick={{ fill: '#94A3B8', fontSize: 11 }}
+              minTickGap={28}
+              tickFormatter={(d) => (typeof d === 'string' && d.length === 10 ? d.slice(5) : d)}
+            />
+            <YAxis domain={[yMin, yMax]} tick={{ fill: '#94A3B8', fontSize: 11 }} width={60} orientation="right" />
+            <RechartsTooltip content={<CustomCandleTooltip />} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+
+            {chartStyle === 'line' ? (
+              <Line type="monotone" dataKey="close" name="Close" stroke="#F8FAFC" strokeWidth={2} dot={false} />
+            ) : (
+              <Bar
+                dataKey="hlRange"
+                name={chartStyle === 'volume_candles' ? 'Volume Candles (OHLC)' : 'Candles (OHLC)'}
+                isAnimationActive={false}
+                shape={<CandleShape volumeWeighted={chartStyle === 'volume_candles'} showPurpleDots={showPurpleDots} />}
+              />
+            )}
+
+            {MA_OVERLAYS.filter((ma) => activeMAs.includes(ma.key)).map((ma) => (
+              <Line
+                key={ma.key}
+                type="monotone"
+                dataKey={ma.key}
+                name={ma.label}
+                stroke={ma.color}
+                strokeWidth={1.5}
+                strokeDasharray={ma.dash}
+                dot={false}
+              />
+            ))}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </Box>
+
+      {/* Color-Coded Volume Panel */}
+      <Box sx={{ width: '100%', height: volumeHeight }}>
+        <ResponsiveContainer>
+          <ComposedChart data={enrichedData} margin={{ top: 4, right: 12, left: 4, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.08)" />
+            <XAxis dataKey="date" hide />
+            <YAxis
+              tick={{ fill: '#94A3B8', fontSize: 10 }}
+              width={60}
+              orientation="right"
+              tickFormatter={(v) => formatVolume(v)}
+            />
+            <RechartsTooltip
+              formatter={(v) => formatVolume(v)}
+              contentStyle={{
+                backgroundColor: '#0B1222',
+                border: '1px solid rgba(0, 194, 255, 0.28)',
+                borderRadius: 8,
+                fontSize: 12,
+              }}
+            />
+            {avgVol30 > 0 && (
+              <ReferenceLine y={avgVol30} stroke="#00C2FF" strokeDasharray="3 3" strokeOpacity={0.75} />
+            )}
+            <Bar dataKey="volume" name="Volume" isAnimationActive={false}>
+              {enrichedData.map((entry, idx) => (
+                <Cell
+                  key={`vol-${idx}`}
+                  fill={entry.isUp ? '#00E5A3' : '#FF4D6D'}
+                  fillOpacity={entry.rvol >= 2 ? 0.92 : 0.6}
+                />
+              ))}
+            </Bar>
+          </ComposedChart>
+        </ResponsiveContainer>
+      </Box>
+    </Box>
+  );
+}

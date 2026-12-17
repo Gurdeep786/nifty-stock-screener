@@ -1,25 +1,15 @@
-# Virtual Environment
-venv/
-env/
-ENV/
-.venv/
-
-# Python cache & artifacts
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.pytest_cache/
-.coverage
-htmlcov/
+# Java / Maven build
+target/
+backend/target/
 
 # Database files
 *.db
 *.sqlite
 *.sqlite3
-stock_screener_local.db
+
+# Runtime caches
 *.pkl
-.custom_scan_cache.pkl
+.custom_scan_cache*
 
 # Frontend dependencies & build
 frontend/node_modules/
@@ -44,4 +34,3 @@ yarn-error.log*
 .idea/
 .DS_Store
 Thumbs.db
-

@@ -16,7 +16,6 @@ import {
   FormControlLabel,
   Grid,
   IconButton,
-  LinearProgress,
   MenuItem,
   Paper,
   Select,
@@ -53,9 +52,11 @@ import {
 } from 'recharts';
 import { customScanApi } from '../api/client';
 import { exportScreenerToExcel } from '../utils/excelExport';
+import { VolumeCandleChart } from '../components/VolumeCandleChart';
 
 const INITIAL_PARAMS = {
   universe_limit: 150,
+  custom_symbols_text: '',
 
   // 1. Price & Liquidity
   use_min_price: true,
@@ -82,11 +83,21 @@ const INITIAL_PARAMS = {
   max_pullback_pct: 25.0,
   use_rs_score: false,
   min_rs_score: 80,
+  use_dist_52w_high: false,
+  max_dist_52w_high_pct: 25,
+  use_pct_above_52w_low: false,
+  min_pct_above_52w_low: 50,
+  use_months_since_52w_high: false,
+  max_months_since_52w_high: 6,
 
   // 3. Trend, Moving Averages & Volatility Structure
   above_10_sma: false,
   above_20_sma: false,
   sma_20_rising: false,
+  above_50_sma: false,
+  above_200_sma: false,
+  sma_50_above_200: false,
+  sma_200_rising_3m: false,
   above_21_ema: false,
   above_50_ema: false,
   above_200_ema: false,
@@ -99,6 +110,24 @@ const INITIAL_PARAMS = {
   // 4. Technical Pattern Signals
   entry_signals: [],
   signal_mode: 'ANY',
+};
+
+const BUILTIN_PRESET_FALLBACK = {
+  manas_super_performance: {
+    id: 'manas_super_performance',
+    name: 'Stage-2 Super-Performance (52W / 200 MA)',
+    params: {
+      universe_limit: 150,
+      min_price: 30,
+      max_dist_52w_high_pct: 25,
+      min_pct_above_52w_low: 50,
+      max_months_since_52w_high: 6,
+      above_50_sma: true,
+      above_200_sma: true,
+      sma_50_above_200: true,
+      sma_200_rising_3m: true,
+    },
+  },
 };
 
 const PATTERN_TRIGGERS = [
@@ -219,12 +248,12 @@ function MetricFilterField({ checked, onCheck, label, value, onChange, step = 1,
         InputProps={
           unit
             ? {
-                endAdornment: (
-                  <Typography variant="caption" sx={{ color: '#64748B', fontSize: '0.68rem', ml: 0.3 }}>
-                    {unit}
-                  </Typography>
-                ),
-              }
+              endAdornment: (
+                <Typography variant="caption" sx={{ color: '#64748B', fontSize: '0.68rem', ml: 0.3 }}>
+                  {unit}
+                </Typography>
+              ),
+            }
             : undefined
         }
       />
@@ -249,6 +278,7 @@ export function CustomScanPage() {
 
   // Quick Chart Modal
   const [chartSymbol, setChartSymbol] = useState(null);
+  const [chartInterval, setChartInterval] = useState('1d');
   const [chartData, setChartData] = useState([]);
   const [chartLoading, setChartLoading] = useState(false);
   const [chartError, setChartError] = useState(null);
@@ -261,11 +291,11 @@ export function CustomScanPage() {
       .then((res) => {
         if (mounted && res?.presets) setPresets(res.presets);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [rulesOpen]);
 
   const setField = (key, val) => {
     setSelectedPresetId('custom');
@@ -285,19 +315,20 @@ export function CustomScanPage() {
     });
   };
 
-  const applyPresetById = (presetId) => {
+  const applyPresetById = (presetId, autoScan = false) => {
     if (presetId === 'custom') {
       setSelectedPresetId('custom');
       return;
     }
-    const preset = presets.find((x) => x.id === presetId);
+    const preset = presets.find((x) => x.id === presetId) || BUILTIN_PRESET_FALLBACK[presetId];
     if (!preset) return;
+    if (!presets.find((x) => x.id === presetId)) {
+      setPresets((prev) => (prev.some((x) => x.id === preset.id) ? prev : [...prev, preset]));
+    }
     const p = preset.params || {};
-    setSelectedPresetId(preset.id);
-    setBuilderOpen(true);
-    setParams((prev) => ({
-      ...prev,
-      universe_limit: p.universe_limit || prev.universe_limit,
+    const nextParams = {
+      ...params,
+      universe_limit: p.universe_limit || params.universe_limit,
       use_min_price: p.min_price !== null && p.min_price !== undefined,
       min_price: p.min_price ?? 30,
       use_max_price: p.max_price !== null && p.max_price !== undefined,
@@ -320,6 +351,12 @@ export function CustomScanPage() {
       min_turnover_cr: p.min_turnover_cr ?? 7.0,
       use_rs_score: p.min_rs_score !== null && p.min_rs_score !== undefined,
       min_rs_score: p.min_rs_score ?? 80,
+      use_dist_52w_high: p.max_dist_52w_high_pct !== null && p.max_dist_52w_high_pct !== undefined,
+      max_dist_52w_high_pct: p.max_dist_52w_high_pct ?? 25,
+      use_pct_above_52w_low: p.min_pct_above_52w_low !== null && p.min_pct_above_52w_low !== undefined,
+      min_pct_above_52w_low: p.min_pct_above_52w_low ?? 50,
+      use_months_since_52w_high: p.max_months_since_52w_high !== null && p.max_months_since_52w_high !== undefined,
+      max_months_since_52w_high: p.max_months_since_52w_high ?? 6,
       use_purple_dots: p.min_purple_dots_4m !== null && p.min_purple_dots_4m !== undefined,
       min_purple_dots_4m: p.min_purple_dots_4m ?? 2,
       use_last_bar_range: p.max_last_bar_range_pct !== null && p.max_last_bar_range_pct !== undefined,
@@ -327,13 +364,24 @@ export function CustomScanPage() {
       above_10_sma: Boolean(p.above_10_sma),
       above_20_sma: Boolean(p.above_20_sma),
       sma_20_rising: Boolean(p.sma_20_rising),
+      above_50_sma: Boolean(p.above_50_sma),
+      above_200_sma: Boolean(p.above_200_sma),
+      sma_50_above_200: Boolean(p.sma_50_above_200),
+      sma_200_rising_3m: Boolean(p.sma_200_rising_3m),
       above_21_ema: Boolean(p.above_21_ema),
       above_50_ema: Boolean(p.above_50_ema),
       above_200_ema: Boolean(p.above_200_ema),
       require_vcp_contraction: Boolean(p.require_vcp_contraction),
       entry_signals: Array.isArray(p.entry_signals) ? [...p.entry_signals] : [],
       signal_mode: p.signal_mode || 'ANY',
-    }));
+    };
+    setSelectedPresetId(preset.id);
+    setParams(nextParams);
+    if (autoScan) {
+      executeScan(false, nextParams);
+    } else {
+      setBuilderOpen(true);
+    }
   };
 
   const clearAllFilters = () => {
@@ -359,9 +407,16 @@ export function CustomScanPage() {
     if (params.use_rally_4m) chips.push({ key: 'use_rally_4m', label: `4M Rally >= ${params.min_rally_4m_pct}%` });
     if (params.use_max_pullback) chips.push({ key: 'use_max_pullback', label: `Pullback <= ${params.max_pullback_pct}%` });
     if (params.use_rs_score) chips.push({ key: 'use_rs_score', label: `RS >= ${params.min_rs_score}` });
+    if (params.use_dist_52w_high) chips.push({ key: 'use_dist_52w_high', label: `<= ${params.max_dist_52w_high_pct}% of 52W H` });
+    if (params.use_pct_above_52w_low) chips.push({ key: 'use_pct_above_52w_low', label: `>= +${params.min_pct_above_52w_low}% off 52W L` });
+    if (params.use_months_since_52w_high) chips.push({ key: 'use_months_since_52w_high', label: `52W High <= ${params.max_months_since_52w_high}M` });
     if (params.above_10_sma) chips.push({ key: 'above_10_sma', label: '> 10 SMA' });
     if (params.above_20_sma) chips.push({ key: 'above_20_sma', label: '> 20 SMA' });
     if (params.sma_20_rising) chips.push({ key: 'sma_20_rising', label: '20 SMA Rising' });
+    if (params.above_50_sma) chips.push({ key: 'above_50_sma', label: '> 50 SMA' });
+    if (params.above_200_sma) chips.push({ key: 'above_200_sma', label: '> 200 SMA' });
+    if (params.sma_50_above_200) chips.push({ key: 'sma_50_above_200', label: '50 > 200 MA' });
+    if (params.sma_200_rising_3m) chips.push({ key: 'sma_200_rising_3m', label: '200 MA Rising 3M' });
     if (params.above_21_ema) chips.push({ key: 'above_21_ema', label: '> 21 EMA' });
     if (params.above_50_ema) chips.push({ key: 'above_50_ema', label: '> 50 EMA' });
     if (params.above_200_ema) chips.push({ key: 'above_200_ema', label: '> 200 EMA' });
@@ -374,66 +429,82 @@ export function CustomScanPage() {
     return chips;
   }, [params]);
 
-  const buildApiPayload = (forceRefresh = false) => ({
-    universe_limit: Number(params.universe_limit) || 150,
+  const buildApiPayload = (forceRefresh = false, p = params) => ({
+    universe_limit: Number(p.universe_limit) || 150,
     force_refresh: Boolean(forceRefresh),
-    min_price: params.use_min_price ? Number(params.min_price) : null,
-    max_price: params.use_max_price ? Number(params.max_price) : null,
-    min_day_change_pct: params.use_day_chg ? Number(params.min_day_change_pct) : null,
-    min_avg_vol_30d: params.use_avg_vol ? parseInt(params.min_avg_vol_30d, 10) : null,
-    min_rvol_30d: params.use_rvol ? Number(params.min_rvol_30d) : null,
-    min_turnover_cr: params.use_turnover ? Number(params.min_turnover_cr) : null,
-    min_perf_1m_pct: params.use_perf_1m ? Number(params.min_perf_1m_pct) : null,
-    min_perf_3m_pct: params.use_perf_3m ? Number(params.min_perf_3m_pct) : null,
-    min_rally_4m_pct: params.use_rally_4m ? Number(params.min_rally_4m_pct) : null,
-    max_pullback_pct: params.use_max_pullback ? Number(params.max_pullback_pct) : null,
-    min_rs_score: params.use_rs_score ? Number(params.min_rs_score) : null,
-    above_10_sma: Boolean(params.above_10_sma),
-    above_20_sma: Boolean(params.above_20_sma),
-    sma_20_rising: Boolean(params.sma_20_rising),
-    above_21_ema: Boolean(params.above_21_ema),
-    above_50_ema: Boolean(params.above_50_ema),
-    above_200_ema: Boolean(params.above_200_ema),
-    min_purple_dots_4m: params.use_purple_dots ? parseInt(params.min_purple_dots_4m, 10) : null,
-    max_last_bar_range_pct: params.use_last_bar_range ? Number(params.max_last_bar_range_pct) : null,
-    require_vcp_contraction: Boolean(params.require_vcp_contraction),
-    entry_signals: params.entry_signals || [],
-    signal_mode: params.signal_mode || 'ANY',
+    min_price: p.use_min_price ? Number(p.min_price) : null,
+    max_price: p.use_max_price ? Number(p.max_price) : null,
+    min_day_change_pct: p.use_day_chg ? Number(p.min_day_change_pct) : null,
+    min_avg_vol_30d: p.use_avg_vol ? parseInt(p.min_avg_vol_30d, 10) : null,
+    min_rvol_30d: p.use_rvol ? Number(p.min_rvol_30d) : null,
+    min_turnover_cr: p.use_turnover ? Number(p.min_turnover_cr) : null,
+    min_perf_1m_pct: p.use_perf_1m ? Number(p.min_perf_1m_pct) : null,
+    min_perf_3m_pct: p.use_perf_3m ? Number(p.min_perf_3m_pct) : null,
+    min_rally_4m_pct: p.use_rally_4m ? Number(p.min_rally_4m_pct) : null,
+    max_pullback_pct: p.use_max_pullback ? Number(p.max_pullback_pct) : null,
+    min_rs_score: p.use_rs_score ? Number(p.min_rs_score) : null,
+    max_dist_52w_high_pct: p.use_dist_52w_high ? Number(p.max_dist_52w_high_pct) : null,
+    min_pct_above_52w_low: p.use_pct_above_52w_low ? Number(p.min_pct_above_52w_low) : null,
+    max_months_since_52w_high: p.use_months_since_52w_high ? parseInt(p.max_months_since_52w_high, 10) : null,
+    above_10_sma: Boolean(p.above_10_sma),
+    above_20_sma: Boolean(p.above_20_sma),
+    sma_20_rising: Boolean(p.sma_20_rising),
+    above_50_sma: Boolean(p.above_50_sma),
+    above_200_sma: Boolean(p.above_200_sma),
+    sma_50_above_200: Boolean(p.sma_50_above_200),
+    sma_200_rising_3m: Boolean(p.sma_200_rising_3m),
+    above_21_ema: Boolean(p.above_21_ema),
+    above_50_ema: Boolean(p.above_50_ema),
+    above_200_ema: Boolean(p.above_200_ema),
+    min_purple_dots_4m: p.use_purple_dots ? parseInt(p.min_purple_dots_4m, 10) : null,
+    max_last_bar_range_pct: p.use_last_bar_range ? Number(p.max_last_bar_range_pct) : null,
+    require_vcp_contraction: Boolean(p.require_vcp_contraction),
+    entry_signals: p.entry_signals || [],
+    signal_mode: p.signal_mode || 'ANY',
+    custom_symbols: (p.custom_symbols_text || '')
+      .split(/[\s,]+/)
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean),
   });
 
-  const executeScan = async (forceRefresh = false) => {
+  const executeScan = async (forceRefresh = false, overrideParams = null) => {
     setHasScanned(true);
     setLoading(true);
     setError(null);
     try {
-      const data = await customScanApi.runCustomScan(buildApiPayload(forceRefresh));
+      const data = await customScanApi.runCustomScan(buildApiPayload(forceRefresh, overrideParams || params));
       setScanData(data);
       setBuilderOpen(false);
     } catch (err) {
       setError(
         err?.response?.data?.detail ||
-          err?.message ||
-          'Failed to run scan. Verify backend is running on port 8000.'
+        err?.message ||
+        'Failed to run scan. Verify backend is running on port 8081.'
       );
     } finally {
       setLoading(false);
     }
   };
 
-  const openQuickChart = async (row) => {
-    setChartSymbol(row.symbol);
-    setSelectedStockMeta(row);
+  const fetchChartCandles = async (sym, tf = '1d') => {
+    setChartInterval(tf);
     setChartLoading(true);
     setChartError(null);
     try {
-      const res = await customScanApi.getQuickChart(row.symbol, 120);
+      const res = await customScanApi.getQuickChart(sym, 120, tf);
       setChartData(res.candles || []);
     } catch (err) {
-      setChartError(err?.response?.data?.detail || 'Failed to load daily candles');
+      setChartError(err?.response?.data?.detail || 'Failed to load candles');
       setChartData([]);
     } finally {
       setChartLoading(false);
     }
+  };
+
+  const openQuickChart = async (row) => {
+    setChartSymbol(row.symbol);
+    setSelectedStockMeta(row);
+    await fetchChartCandles(row.symbol, '1d');
   };
 
   const handleExportExcel = async (rowsToExport) => {
@@ -444,6 +515,28 @@ export function CustomScanPage() {
 
   const mrtColumns = useMemo(
     () => [
+      {
+        id: 'sl_no',
+        header: '#',
+        size: 15,
+        minSize: 15,
+        maxSize: 40,
+        grow: false,
+        enableSorting: false,
+        enableColumnFilter: false,
+        enableColumnActions: false,
+        enableColumnDragging: false,
+        muiTableHeadCellProps: { align: 'center', sx: { px: 0.5, width: 15 } },
+        muiTableBodyCellProps: { align: 'center', sx: { px: 0.5, width: 15 } },
+        Cell: ({ row, table }) => {
+          const { pageIndex, pageSize } = table.getState().pagination;
+          return (
+            <Typography variant="caption" sx={{ color: '#94A3B8', fontWeight: 700 }}>
+              {pageIndex * pageSize + row.index + 1}
+            </Typography>
+          );
+        },
+      },
       {
         accessorKey: 'symbol',
         header: 'Instrument',
@@ -457,6 +550,28 @@ export function CustomScanPage() {
               {row.original.company_name}
             </Typography>
           </Box>
+        ),
+      },
+      {
+        id: 'chart_action',
+        header: 'Chart',
+        size: 48,
+        grow: false,
+        enableSorting: false,
+        enableColumnFilter: false,
+        enableColumnActions: false,
+        muiTableHeadCellProps: { align: 'center', sx: { px: 0.5 } },
+        muiTableBodyCellProps: { align: 'center', sx: { px: 0.5 } },
+        Cell: ({ row }) => (
+          <Tooltip title="Inspect Volume Candles & Moving Averages">
+            <IconButton
+              size="small"
+              onClick={() => openQuickChart(row.original)}
+              sx={{ color: '#38BDF8', bgcolor: 'rgba(56,189,248,0.1)' }}
+            >
+              <ShowChartIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
         ),
       },
       {
@@ -572,6 +687,33 @@ export function CustomScanPage() {
         ),
       },
       {
+        accessorKey: 'dist_from_52w_high_pct',
+        header: '52W High / Low',
+        size: 130,
+        muiTableHeadCellProps: { align: 'right' },
+        muiTableBodyCellProps: { align: 'right' },
+        Cell: ({ row }) => (
+          <Box>
+            <Typography
+              variant="caption"
+              sx={{
+                fontWeight: 700,
+                display: 'block',
+                color: row.original.dist_from_52w_high_pct <= 25 ? '#00E5A3' : '#94A3B8',
+              }}
+            >
+              -{row.original.dist_from_52w_high_pct.toFixed(1)}% H ({row.original.months_since_52w_high}M)
+            </Typography>
+            <Typography
+              variant="caption"
+              sx={{ color: row.original.pct_above_52w_low >= 50 ? '#00C2FF' : '#94A3B8' }}
+            >
+              +{row.original.pct_above_52w_low.toFixed(1)}% off L
+            </Typography>
+          </Box>
+        ),
+      },
+      {
         accessorKey: 'rs_score',
         header: 'RS Rank',
         size: 80,
@@ -591,8 +733,8 @@ export function CustomScanPage() {
                   val >= 80
                     ? 'rgba(16,185,129,0.2)'
                     : val >= 60
-                    ? 'rgba(56,189,248,0.16)'
-                    : 'rgba(148,163,184,0.14)',
+                      ? 'rgba(56,189,248,0.16)'
+                      : 'rgba(148,163,184,0.14)',
                 color: val >= 80 ? '#34D399' : val >= 60 ? '#38BDF8' : '#CBD5E1',
               }}
             />
@@ -747,7 +889,21 @@ export function CustomScanPage() {
             <MenuItem value={50}>NIFTY 50 Liquid</MenuItem>
             <MenuItem value={150}>Top 150 Equities</MenuItem>
             <MenuItem value={500}>NIFTY 500</MenuItem>
+            <MenuItem value={2500}>All NSE (2000+)</MenuItem>
           </Select>
+
+          <TextField
+            size="small"
+            placeholder="Custom symbols (e.g. PARAS, IVALUE)"
+            value={params.custom_symbols_text}
+            onChange={(e) => setField('custom_symbols_text', e.target.value)}
+            sx={{
+              minWidth: 210,
+              bgcolor: '#111A2E',
+              '& .MuiInputBase-input': { fontSize: '0.8rem', py: 0.78 },
+              '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(148,163,184,0.22)' },
+            }}
+          />
 
           <Select
             size="small"
@@ -1038,6 +1194,33 @@ export function CustomScanPage() {
                     onChange={(v) => setField('min_rs_score', v)}
                     tooltip="Universe percentile Relative Strength rank (weighted 1M + 3M)."
                   />
+                  <MetricFilterField
+                    checked={params.use_dist_52w_high}
+                    onCheck={(c) => setField('use_dist_52w_high', c)}
+                    label="Within 52W High <="
+                    value={params.max_dist_52w_high_pct}
+                    onChange={(v) => setField('max_dist_52w_high_pct', v)}
+                    unit="%"
+                    tooltip="Max % distance below 52-week high (e.g. within 25%)."
+                  />
+                  <MetricFilterField
+                    checked={params.use_pct_above_52w_low}
+                    onCheck={(c) => setField('use_pct_above_52w_low', c)}
+                    label="Up from 52W Low >="
+                    value={params.min_pct_above_52w_low}
+                    onChange={(v) => setField('min_pct_above_52w_low', v)}
+                    unit="%"
+                    tooltip="Minimum % gain off 52-week low (e.g. 50% to 100%+)."
+                  />
+                  <MetricFilterField
+                    checked={params.use_months_since_52w_high}
+                    onCheck={(c) => setField('use_months_since_52w_high', c)}
+                    label="52W High Within <="
+                    value={params.max_months_since_52w_high}
+                    onChange={(v) => setField('max_months_since_52w_high', v)}
+                    unit="M"
+                    tooltip="Latest 52-week high occurred within the last N months (e.g. <= 6 months)."
+                  />
                 </Box>
               </Grid>
 
@@ -1064,6 +1247,10 @@ export function CustomScanPage() {
                       ['above_10_sma', '> 10 SMA'],
                       ['above_20_sma', '> 20 SMA'],
                       ['sma_20_rising', '20 SMA Rising'],
+                      ['above_50_sma', '> 50 SMA'],
+                      ['above_200_sma', '> 200 SMA'],
+                      ['sma_50_above_200', '50 > 200 MA'],
+                      ['sma_200_rising_3m', '200 MA Up 3M'],
                       ['above_21_ema', '> 21 EMA'],
                       ['above_50_ema', '> 50 EMA'],
                       ['above_200_ema', '> 200 EMA'],
@@ -1220,8 +1407,6 @@ export function CustomScanPage() {
         </Collapse>
       </Card>
 
-      {loading && <LinearProgress color="primary" sx={{ borderRadius: 1 }} />}
-
       {error && (
         <Alert severity="error" onClose={() => setError(null)}>
           {error}
@@ -1278,9 +1463,8 @@ export function CustomScanPage() {
                   size="small"
                   label={
                     mkt.index_close
-                      ? `${mkt.index_close} vs 20 SMA (${mkt.index_sma_20}) • ${
-                          mkt.index_above_20_sma ? 'RISK-ON' : 'CAUTION'
-                        }`
+                      ? `${mkt.index_close} vs 20 SMA (${mkt.index_sma_20}) • ${mkt.index_above_20_sma ? 'RISK-ON' : 'CAUTION'
+                      }`
                       : 'Breadth Active'
                   }
                   sx={{
@@ -1308,8 +1492,6 @@ export function CustomScanPage() {
           <MaterialReactTable
             columns={mrtColumns}
             data={scanData.results || []}
-            enableRowActions
-            positionActionsColumn="last"
             enableColumnOrdering
             enableStickyHeader
             initialState={{
@@ -1389,17 +1571,6 @@ export function CustomScanPage() {
                 </Box>
               );
             }}
-            renderRowActions={({ row }) => (
-              <Tooltip title="Inspect Chart & Moving Averages">
-                <IconButton
-                  size="small"
-                  onClick={() => openQuickChart(row.original)}
-                  sx={{ color: '#38BDF8', bgcolor: 'rgba(56,189,248,0.1)' }}
-                >
-                  <ShowChartIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            )}
           />
         </>
       )}
@@ -1443,6 +1614,47 @@ export function CustomScanPage() {
         <DialogContent sx={{ pt: 2.5 }}>
           {rulesTab === 0 && (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Paper sx={{ p: 2, bgcolor: '#111A2E', border: '1px solid rgba(0, 229, 163, 0.3)', borderRadius: 2 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#00E5A3' }}>
+                    Manas Arora Scan Formula (Stage-2 Super-Performance)
+                  </Typography>
+                  <Box sx={{ display: 'flex', gap: 1 }}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => {
+                        applyPresetById('manas_super_performance', false);
+                        setRulesOpen(false);
+                      }}
+                      sx={{ textTransform: 'none', fontWeight: 600 }}
+                    >
+                      Load Rules
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="contained"
+                      onClick={() => {
+                        applyPresetById('manas_super_performance', true);
+                        setRulesOpen(false);
+                      }}
+                      sx={{ textTransform: 'none', fontWeight: 700 }}
+                    >
+                      Load &amp; Scan
+                    </Button>
+                  </Box>
+                </Box>
+                <Typography variant="body2" sx={{ color: '#CBD5E1', lineHeight: 1.65 }}>
+                  • Stocks within <strong>25% of their 52-Week High</strong><br />
+                  • Eliminate stocks trading below <strong>₹30</strong><br />
+                  • <strong>200 MA</strong> is rising for at least <strong>3 months</strong><br />
+                  • <strong>50 MA</strong> is above <strong>200 MA</strong><br />
+                  • Current Price is above <strong>200 MA</strong> and preferably above <strong>50 MA</strong> too<br />
+                  • Current Price is at least <strong>50% to 100%+</strong> up from the <strong>52-Week Low</strong><br />
+                  • Stock made a new <strong>52-Week High</strong> at least once every <strong>6 months</strong>
+                </Typography>
+              </Paper>
+
               <Paper sx={{ p: 2, bgcolor: '#111A2E', border: '1px solid rgba(148,163,184,0.14)', borderRadius: 2 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
                   <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#34D399' }}>
@@ -1611,7 +1823,7 @@ export function CustomScanPage() {
         <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1 }}>
           <Box>
             <Typography variant="h6" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
-              {chartSymbol} — Daily Price &amp; Moving Averages
+              {chartSymbol} — {chartInterval.toUpperCase()} Price &amp; Moving Averages
             </Typography>
             {selectedStockMeta && (
               <Typography variant="caption" sx={{ color: '#94A3B8' }}>
@@ -1631,54 +1843,14 @@ export function CustomScanPage() {
           ) : chartError ? (
             <Alert severity="warning">{chartError}</Alert>
           ) : (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-              <Box sx={{ width: '100%', height: 320 }}>
-                <ResponsiveContainer>
-                  <ComposedChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" />
-                    <XAxis dataKey="date" tick={{ fill: '#94A3B8', fontSize: 11 }} minTickGap={25} />
-                    <YAxis
-                      yAxisId="price"
-                      domain={['auto', 'auto']}
-                      tick={{ fill: '#94A3B8', fontSize: 11 }}
-                      width={55}
-                    />
-                    <RechartsTooltip
-                      contentStyle={{
-                        backgroundColor: '#111A2E',
-                        border: '1px solid rgba(148,163,184,0.25)',
-                        borderRadius: 8,
-                        fontSize: 12,
-                      }}
-                    />
-                    <Legend />
-                    <Line yAxisId="price" type="monotone" dataKey="close" name="Close" stroke="#F8FAFC" strokeWidth={2} dot={false} />
-                    <Line yAxisId="price" type="monotone" dataKey="sma20" name="20 SMA" stroke="#10B981" strokeWidth={1.6} dot={false} />
-                    <Line yAxisId="price" type="monotone" dataKey="ema21" name="21 EMA" stroke="#38BDF8" strokeWidth={1.4} strokeDasharray="4 2" dot={false} />
-                    <Line yAxisId="price" type="monotone" dataKey="ema50" name="50 EMA" stroke="#F59E0B" strokeWidth={1.4} dot={false} />
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </Box>
-
-              <Box sx={{ width: '100%', height: 110 }}>
-                <ResponsiveContainer>
-                  <ComposedChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
-                    <XAxis dataKey="date" hide />
-                    <YAxis tick={{ fill: '#94A3B8', fontSize: 10 }} width={55} tickFormatter={(v) => formatVolume(v)} />
-                    <RechartsTooltip
-                      formatter={(v) => formatVolume(v)}
-                      contentStyle={{
-                        backgroundColor: '#111A2E',
-                        border: '1px solid rgba(148,163,184,0.25)',
-                        borderRadius: 8,
-                        fontSize: 12,
-                      }}
-                    />
-                    <Bar dataKey="volume" name="Volume" fill="#3B82F6" opacity={0.75} />
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </Box>
+            <Box sx={{ pt: 1 }}>
+              <VolumeCandleChart
+                data={chartData}
+                priceHeight={340}
+                volumeHeight={125}
+                interval={chartInterval}
+                onIntervalChange={(tf) => fetchChartCandles(chartSymbol, tf)}
+              />
             </Box>
           )}
         </DialogContent>

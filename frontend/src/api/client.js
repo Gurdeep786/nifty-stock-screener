@@ -1,9 +1,13 @@
 import axios from 'axios';
+import { attachGlobalLoader } from '../utils/apiLoader';
 
-const api = axios.create({
-  baseURL: 'http://localhost:8000/api/v1/technical',
+const rawBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081/api').replace(/\/+$/, '');
+const technicalBase = rawBase.endsWith('/v1') ? `${rawBase}/technical` : `${rawBase}/v1/technical`;
+
+const api = attachGlobalLoader(axios.create({
+  baseURL: technicalBase,
   timeout: 30000,
-});
+}));
 
 export const discoveryApi = {
   getDiscoveryCandidates: async (strategy = 'SWING', limit = 500) => {
@@ -105,10 +109,11 @@ export const customScanApi = {
     return res.data;
   },
 
-  getQuickChart: async (symbol, days = 120) => {
-    const res = await api.get(`/scan/candles/${encodeURIComponent(symbol)}?days=${days}`, {
-      timeout: 30000,
-    });
+  getQuickChart: async (symbol, days = 120, interval = '1d') => {
+    const res = await api.get(
+      `/scan/candles/${encodeURIComponent(symbol)}?days=${days}&interval=${encodeURIComponent(interval)}`,
+      { timeout: 30000 }
+    );
     return res.data;
   },
 };

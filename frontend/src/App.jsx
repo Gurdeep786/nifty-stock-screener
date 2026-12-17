@@ -8,6 +8,7 @@ import { StockDetailPage } from './pages/StockDetailPage';
 import { VolumeLiquidityPage } from './pages/VolumeLiquidityPage';
 import { StrategyConfigPage } from './pages/StrategyConfigPage';
 import { CustomScanPage } from './pages/CustomScanPage';
+import { GlobalTopLoader } from './components/GlobalTopLoader';
 
 // Fundamental Analysis Module Pages (Separate Folder)
 import { FundamentalDashboardPage } from './fundamental/pages/FundamentalDashboardPage';
@@ -32,8 +33,6 @@ export const App = () => {
   const [currentTab, setCurrentTab] = useState(0);
   const [selectedStock, setSelectedStock] = useState('RELIANCE');
   const [candidates, setCandidates] = useState([]);
-  const [isScanning, setIsScanning] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [notification, setNotification] = useState(null);
 
   const loadCandidates = async () => {
@@ -53,31 +52,6 @@ export const App = () => {
   useEffect(() => {
     loadCandidates();
   }, []);
-
-  const handleScan = async () => {
-    setIsScanning(true);
-    try {
-      const scanRes = await discoveryApi.runScan('SWING');
-      setNotification(`Scan complete! Scanned: ${scanRes.total_scanned}, Selected: ${scanRes.total_selected}`);
-      await loadCandidates();
-    } catch (e) {
-      setNotification(`Scan failed: ${e.message}`);
-    } finally {
-      setIsScanning(false);
-    }
-  };
-
-  const handleSync = async () => {
-    setIsSyncing(true);
-    try {
-      const syncRes = await discoveryApi.syncUniverse();
-      setNotification(`Universe synced! ${syncRes.added} added, ${syncRes.updated} active.`);
-    } catch (e) {
-      setNotification(`Universe sync failed: ${e.message}`);
-    } finally {
-      setIsSyncing(false);
-    }
-  };
 
   // Technical Stock Selection -> Navigates to Technical Detail (Tab 2)
   const handleSelectTechnicalStock = (symbol) => {
@@ -103,28 +77,14 @@ export const App = () => {
     setCurrentTab(5);
   };
 
-  // Global Search -> Navigates to appropriate detail view
-  const handleGlobalSearch = (symbol) => {
-    setSelectedStock(symbol);
-    if (currentTab >= 3 && currentTab <= 9) {
-      setCurrentTab(5);
-    } else {
-      setCurrentTab(2);
-    }
-  };
-
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
+      <GlobalTopLoader />
       <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
         <Navbar
           currentTab={currentTab}
           onTabChange={setCurrentTab}
-          onScan={handleScan}
-          onSync={handleSync}
-          isScanning={isScanning}
-          isSyncing={isSyncing}
-          onGlobalSearch={handleGlobalSearch}
         />
 
         <Box sx={{ flex: 1 }}>
