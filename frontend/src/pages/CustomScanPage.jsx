@@ -494,7 +494,7 @@ export function CustomScanPage() {
     setChartLoading(true);
     setChartError(null);
     try {
-      const res = await customScanApi.getQuickChart(sym, 120, tf);
+      const res = await customScanApi.getQuickChart(sym, 10000, tf);
       setChartData(res.candles || []);
     } catch (err) {
       setChartError(err?.response?.data?.detail || 'Failed to load candles');
@@ -891,6 +891,7 @@ export function CustomScanPage() {
           >
             <MenuItem value={50}>NIFTY 50 Liquid</MenuItem>
             <MenuItem value={150}>Top 150 Equities</MenuItem>
+            <MenuItem value={151}>NIFTY Midcap 150</MenuItem>
             <MenuItem value={500}>NIFTY 500</MenuItem>
             <MenuItem value={2500}>All NSE (2000+)</MenuItem>
           </Select>

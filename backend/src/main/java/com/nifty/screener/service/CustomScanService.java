@@ -264,6 +264,9 @@ public class CustomScanService {
         for (StockMeta dyn : dynamicNseUniverse.values()) {
             ordered.putIfAbsent(dyn.symbol(), dyn);
         }
+        if (limit == 151 && (customSymbols == null || customSymbols.isEmpty())) {
+            return ordered.values().stream().skip(50).limit(150).toList();
+        }
         return ordered.values().stream().limit(Math.max(1, Math.min(limit, 2500))).toList();
     }
 

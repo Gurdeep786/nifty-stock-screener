@@ -568,8 +568,21 @@ export function VolumeCandleChart({
             <XAxis
               dataKey="date"
               tick={{ fill: '#94A3B8', fontSize: 11 }}
-              minTickGap={28}
-              tickFormatter={(d) => (typeof d === 'string' && d.length === 10 ? d.slice(5) : d)}
+              minTickGap={36}
+              tickFormatter={(d) => {
+                if (typeof d !== 'string') return d;
+                const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                if (d.length >= 10) {
+                  const yr = d.slice(0, 4);
+                  const mo = parseInt(d.slice(5, 7), 10);
+                  const mName = months[mo - 1] || d.slice(5, 7);
+                  if (d.length > 10) {
+                    return `${mName} ${d.slice(8, 10)} ${d.slice(11, 16)}`;
+                  }
+                  return `${mName} '${yr.slice(2)}`;
+                }
+                return d;
+              }}
             />
             <YAxis domain={[yMin, yMax]} tick={{ fill: '#94A3B8', fontSize: 11 }} width={60} orientation="right" />
             <RechartsTooltip
