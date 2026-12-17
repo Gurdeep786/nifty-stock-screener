@@ -1,13 +1,10 @@
 import React, { useState } from 'react';
 import {
   AppBar, Toolbar, Typography, Box, Button, Menu, MenuItem,
-  CircularProgress, TextField, InputAdornment, ListItemIcon, ListItemText,
+  ListItemIcon, ListItemText,
   Chip
 } from '@mui/material';
-import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import SyncIcon from '@mui/icons-material/Sync';
 import ShowChartIcon from '@mui/icons-material/ShowChart';
-import SearchIcon from '@mui/icons-material/Search';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import FilterListIcon from '@mui/icons-material/FilterList';
@@ -24,29 +21,11 @@ import GridViewIcon from '@mui/icons-material/GridView';
 export const Navbar = ({
   currentTab,
   onTabChange,
-  onScan,
-  onSync,
-  isScanning,
-  isSyncing,
-  onGlobalSearch
 }) => {
-  const [searchInput, setSearchInput] = useState('');
-
   // Dropdown menu anchors
   const [techAnchor, setTechAnchor] = useState(null);
   const [fundAnchor, setFundAnchor] = useState(null);
   const [matrixAnchor, setMatrixAnchor] = useState(null);
-
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    if (searchInput.trim()) {
-      const sym = searchInput.trim().toUpperCase();
-      if (onGlobalSearch) {
-        onGlobalSearch(sym);
-      }
-      setSearchInput('');
-    }
-  };
 
   const handleSelectTab = (tabIndex) => {
     onTabChange(tabIndex);
@@ -331,56 +310,6 @@ export const Navbar = ({
             sx={getNavButtonSx(currentTab === 13)}
           >
             Settings
-          </Button>
-        </Box>
-
-        {/* Global Search and Action Controls */}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexShrink: 0 }}>
-          <Box component="form" onSubmit={handleSearchSubmit} sx={{ display: 'flex', alignItems: 'center' }}>
-            <TextField
-              size="small"
-              placeholder="Search symbol (e.g. TCS)..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon fontSize="small" sx={{ color: 'text.secondary' }} />
-                  </InputAdornment>
-                ),
-              }}
-              sx={{
-                width: { xs: 150, sm: 200 },
-                '& .MuiInputBase-input': { fontSize: '0.875rem', py: 0.75 },
-                '& .MuiOutlinedInput-root': {
-                  bgcolor: 'rgba(255,255,255,0.04)',
-                  borderRadius: 1.5,
-                }
-              }}
-            />
-          </Box>
-
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={isSyncing ? <CircularProgress size={15} /> : <SyncIcon sx={{ fontSize: 16 }} />}
-            disabled={isSyncing || isScanning}
-            onClick={onSync}
-            sx={{ borderColor: 'rgba(255,255,255,0.2)', color: 'text.primary', textTransform: 'none', whiteSpace: 'nowrap', fontSize: '0.85rem', px: 1.2 }}
-          >
-            Sync Daily
-          </Button>
-
-          <Button
-            variant="contained"
-            color="primary"
-            size="small"
-            startIcon={isScanning ? <CircularProgress size={15} sx={{ color: '#fff' }} /> : <PlayArrowIcon sx={{ fontSize: 16 }} />}
-            disabled={isScanning || isSyncing}
-            onClick={onScan}
-            sx={{ fontWeight: 700, textTransform: 'none', whiteSpace: 'nowrap', fontSize: '0.85rem', px: 1.5 }}
-          >
-            Run Engine
           </Button>
         </Box>
       </Toolbar>

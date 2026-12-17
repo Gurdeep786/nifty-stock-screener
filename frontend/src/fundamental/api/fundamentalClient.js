@@ -1,12 +1,13 @@
 import axios from 'axios';
+import { attachGlobalLoader } from '../../utils/apiLoader';
 
 const rawBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081/api').replace(/\/+$/, '');
 const fundamentalBase = rawBase.endsWith('/v1') ? `${rawBase}/fundamental` : `${rawBase}/v1/fundamental`;
 
-const api = axios.create({
+const api = attachGlobalLoader(axios.create({
   baseURL: fundamentalBase,
   timeout: 30000,
-});
+}));
 
 export const fundamentalApi = {
   getDashboard: async () => {

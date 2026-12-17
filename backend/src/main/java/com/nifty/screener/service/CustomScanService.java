@@ -103,8 +103,24 @@ public class CustomScanService {
                         "Above 200 EMA, >= ₹7 Cr turnover, RS >= 70 matching Breakout, Pivot, Pullback, Shakeout or Gap-Up.",
                         mapOf(10, null, null, null, null, 7.0, null, null, null, null, 70.0,
                                 false, false, false, false, false, true, null, null, false,
-                                List.of("STANDARD_BREAKOUT", "PIVOT_BREAKOUT", "PULLBACK_EMA", "SHAKEOUT", "GAP_UP")))
+                                List.of("STANDARD_BREAKOUT", "PIVOT_BREAKOUT", "PULLBACK_EMA", "SHAKEOUT", "GAP_UP"))),
+                preset("manas_super_performance", "Manas Arora Scan Formula (Stage-2 Super-Performance)", "Stage-2 Super-Performance (52W / 200 MA)",
+                        "Price >= ₹30, within 25% of 52W High, >= 50% up from 52W Low, new 52W High within 6M, Price > 50/200 MA, 50 MA > 200 MA, 200 MA rising >= 3M.",
+                        stage2Params())
         );
+    }
+
+    private Map<String, Object> stage2Params() {
+        Map<String, Object> m = mapOf(30, null, null, null, null, null, null, null, null, null, null,
+                false, false, false, false, false, false, null, null, false, List.of());
+        m.put("max_dist_52w_high_pct", 25.0);
+        m.put("min_pct_above_52w_low", 50.0);
+        m.put("max_months_since_52w_high", 6);
+        m.put("above_50_sma", true);
+        m.put("above_200_sma", true);
+        m.put("sma_50_above_200", true);
+        m.put("sma_200_rising_3m", true);
+        return m;
     }
 
     private ScanPreset preset(String id, String playbook, String name, String desc, Map<String, Object> params) {
@@ -130,9 +146,16 @@ public class CustomScanService {
         m.put("min_rally_4m_pct", min4m);
         m.put("max_pullback_pct", maxPb);
         m.put("min_rs_score", minRs);
+        m.put("max_dist_52w_high_pct", null);
+        m.put("min_pct_above_52w_low", null);
+        m.put("max_months_since_52w_high", null);
         m.put("above_10_sma", a10);
         m.put("above_20_sma", a20);
         m.put("sma_20_rising", r20);
+        m.put("above_50_sma", false);
+        m.put("above_200_sma", false);
+        m.put("sma_50_above_200", false);
+        m.put("sma_200_rising_3m", false);
         m.put("above_21_ema", a21);
         m.put("above_50_ema", a50);
         m.put("above_200_ema", a200);
@@ -239,10 +262,17 @@ public class CustomScanService {
             if (req.getMinRally4mPct() != null && e.rally4mPct < req.getMinRally4mPct()) continue;
             if (req.getMaxPullbackPct() != null && e.pullbackPct > req.getMaxPullbackPct()) continue;
             if (req.getMinRsScore() != null && e.rsScore < req.getMinRsScore()) continue;
+            if (req.getMaxDist52wHighPct() != null && e.distFrom52wHighPct > req.getMaxDist52wHighPct()) continue;
+            if (req.getMinPctAbove52wLow() != null && e.pctAbove52wLow < req.getMinPctAbove52wLow()) continue;
+            if (req.getMaxMonthsSince52wHigh() != null && e.monthsSince52wHigh > req.getMaxMonthsSince52wHigh()) continue;
 
             if (Boolean.TRUE.equals(req.getAbove10Sma()) && !e.above10Sma) continue;
             if (Boolean.TRUE.equals(req.getAbove20Sma()) && !e.above20Sma) continue;
             if (Boolean.TRUE.equals(req.getSma20Rising()) && !e.sma20Rising) continue;
+            if (Boolean.TRUE.equals(req.getAbove50Sma()) && !e.above50Sma) continue;
+            if (Boolean.TRUE.equals(req.getAbove200Sma()) && !e.above200Sma) continue;
+            if (Boolean.TRUE.equals(req.getSma50Above200()) && !e.sma50Above200) continue;
+            if (Boolean.TRUE.equals(req.getSma200Rising3m()) && !e.sma200Rising3m) continue;
             if (Boolean.TRUE.equals(req.getAbove21Ema()) && !e.above21Ema) continue;
             if (Boolean.TRUE.equals(req.getAbove50Ema()) && !e.above50Ema) continue;
             if (Boolean.TRUE.equals(req.getAbove200Ema()) && !e.above200Ema) continue;
@@ -276,11 +306,18 @@ public class CustomScanService {
                     .rally4mPct(e.rally4mPct)
                     .pullbackPct(e.pullbackPct)
                     .rsScore(e.rsScore)
+                    .distFrom52wHighPct(e.distFrom52wHighPct)
+                    .pctAbove52wLow(e.pctAbove52wLow)
+                    .monthsSince52wHigh(e.monthsSince52wHigh)
                     .purpleDots4m(e.purpleDots4m)
                     .lastBarRangePct(e.lastBarRangePct)
                     .above10Sma(e.above10Sma)
                     .above20Sma(e.above20Sma)
                     .sma20Rising(e.sma20Rising)
+                    .above50Sma(e.above50Sma)
+                    .above200Sma(e.above200Sma)
+                    .sma50Above200(e.sma50Above200)
+                    .sma200Rising3m(e.sma200Rising3m)
                     .above21Ema(e.above21Ema)
                     .above50Ema(e.above50Ema)
                     .above200Ema(e.above200Ema)
@@ -317,7 +354,7 @@ public class CustomScanService {
         String sym = rawSymbol.trim().toUpperCase().replace(".NS", "");
         List<OhlcvBar> bars = barsCache.get(sym);
         if (bars == null || bars.isEmpty()) {
-            bars = fetchYahooChart(sym + ".NS", "1y");
+            bars = fetchYahooChart(sym + ".NS", "2y");
             if (bars != null && bars.size() >= 25) {
                 barsCache.put(sym, bars);
             }
@@ -375,7 +412,7 @@ public class CustomScanService {
             List<Future<?>> futures = new ArrayList<>();
             for (String sym : toFetch) {
                 futures.add(pool.submit(() -> {
-                    List<OhlcvBar> bars = fetchYahooChart(sym + ".NS", "1y");
+                    List<OhlcvBar> bars = fetchYahooChart(sym + ".NS", "2y");
                     if (bars != null && bars.size() >= 25) {
                         barsCache.put(sym, bars);
                     }
@@ -470,6 +507,8 @@ public class CustomScanService {
 
         double[] sma10 = sma(close, 10);
         double[] sma20 = sma(close, 20);
+        double[] sma50 = sma(close, 50);
+        double[] sma200 = sma(close, 200);
         double[] ema21 = ema(close, 21);
         double[] ema50 = ema(close, 50);
         double[] ema200 = ema(close, 200);
@@ -478,6 +517,24 @@ public class CustomScanService {
         double cVal = close[last];
         double prevClose = close[last - 1];
         double dayChg = round2(((cVal - prevClose) / prevClose) * 100.0);
+
+        // 52-Week (~252 trading days) High, Low & latest 52W High recency
+        int w52Start = Math.max(0, n - 252);
+        double high52w = 0.0;
+        double low52w = Double.MAX_VALUE;
+        int high52wIdx = w52Start;
+        for (int i = w52Start; i < n; i++) {
+            if (high[i] >= high52w) {
+                high52w = high[i];
+                high52wIdx = i;
+            }
+            if (low[i] > 0 && low[i] < low52w) {
+                low52w = low[i];
+            }
+        }
+        double distFrom52wHighPct = high52w > 0 ? round1(((high52w - cVal) / high52w) * 100.0) : 0.0;
+        double pctAbove52wLow = (low52w > 0 && low52w < Double.MAX_VALUE) ? round1(((cVal - low52w) / low52w) * 100.0) : 0.0;
+        double monthsSince52wHigh = round1((last - high52wIdx) / 21.0);
 
         long lastVol = Math.round(vol[last]);
         int vStart = Math.max(0, n - 30);
@@ -529,6 +586,11 @@ public class CustomScanService {
         double s10 = !Double.isNaN(sma10[last]) ? sma10[last] : cVal;
         double s20 = !Double.isNaN(sma20[last]) ? sma20[last] : cVal;
         double s20Prev5 = last >= 5 && !Double.isNaN(sma20[last - 5]) ? sma20[last - 5] : s20;
+        double s50 = !Double.isNaN(sma50[last]) ? sma50[last] : cVal;
+        double s200 = !Double.isNaN(sma200[last]) ? sma200[last] : Arrays.stream(close).average().orElse(cVal);
+        double s200Prev3m = (last >= 63 && !Double.isNaN(sma200[last - 63]))
+                ? sma200[last - 63]
+                : (last >= 21 && !Double.isNaN(sma200[last - 21]) ? sma200[last - 21] : s200);
         double e21 = ema21[last];
         double e50 = ema50[last];
         double e200 = n >= 180 ? ema200[last] : Arrays.stream(close).average().orElse(cVal);
@@ -536,6 +598,11 @@ public class CustomScanService {
         boolean above10 = cVal > s10;
         boolean above20 = cVal > s20;
         boolean sma20Rising = s20 > s20Prev5;
+        boolean above50Sma = cVal > s50;
+        boolean above200Sma = cVal > s200;
+        boolean sma50Above200 = s50 > s200;
+        boolean sma200Rising3m = !Double.isNaN(sma200[last]) && (s200 > s200Prev3m)
+                && (last < 63 || Double.isNaN(sma200[last - 63]) || sma200[last - 21] >= sma200[last - 63] * 0.999);
         boolean above21 = cVal > e21;
         boolean above50 = cVal > e50;
         boolean above200 = cVal > e200;
@@ -627,11 +694,18 @@ public class CustomScanService {
         ev.rally4mPct = rally4mPct;
         ev.pullbackPct = pullbackPct;
         ev.rsRaw = rsRaw;
+        ev.distFrom52wHighPct = distFrom52wHighPct;
+        ev.pctAbove52wLow = pctAbove52wLow;
+        ev.monthsSince52wHigh = monthsSince52wHigh;
         ev.purpleDots4m = purpleDots4m;
         ev.lastBarRangePct = lastBarRange;
         ev.above10Sma = above10;
         ev.above20Sma = above20;
         ev.sma20Rising = sma20Rising;
+        ev.above50Sma = above50Sma;
+        ev.above200Sma = above200Sma;
+        ev.sma50Above200 = sma50Above200;
+        ev.sma200Rising3m = sma200Rising3m;
         ev.above21Ema = above21;
         ev.above50Ema = above50;
         ev.above200Ema = above200;
@@ -705,10 +779,12 @@ public class CustomScanService {
     private static class EvaluatedStock {
         String symbol, companyName, sector, asOfDate;
         double close, dayChangePct, rvol30d, turnoverCr, perf1mPct, perf3mPct, rally4mPct, pullbackPct;
-        double rsRaw, rsScore, lastBarRangePct, suggestedSlPct, posSize1pctRisk;
+        double rsRaw, rsScore, distFrom52wHighPct, pctAbove52wLow, monthsSince52wHigh;
+        double lastBarRangePct, suggestedSlPct, posSize1pctRisk;
         long volume, avgVol30d;
         int purpleDots4m;
-        boolean above10Sma, above20Sma, sma20Rising, above21Ema, above50Ema, above200Ema, vcpContracting;
+        boolean above10Sma, above20Sma, sma20Rising, above50Sma, above200Sma, sma50Above200, sma200Rising3m;
+        boolean above21Ema, above50Ema, above200Ema, vcpContracting;
         List<String> entrySignals;
 
         double rsRaw() {

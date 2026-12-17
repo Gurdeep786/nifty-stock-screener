@@ -55,6 +55,15 @@ public class CustomScanDto {
         @JsonProperty("min_rs_score")
         private Double minRsScore;
 
+        @JsonProperty("max_dist_52w_high_pct")
+        private Double maxDist52wHighPct;
+
+        @JsonProperty("min_pct_above_52w_low")
+        private Double minPctAbove52wLow;
+
+        @JsonProperty("max_months_since_52w_high")
+        private Integer maxMonthsSince52wHigh;
+
         @JsonProperty("above_10_sma")
         private Boolean above10Sma = false;
 
@@ -63,6 +72,18 @@ public class CustomScanDto {
 
         @JsonProperty("sma_20_rising")
         private Boolean sma20Rising = false;
+
+        @JsonProperty("above_50_sma")
+        private Boolean above50Sma = false;
+
+        @JsonProperty("above_200_sma")
+        private Boolean above200Sma = false;
+
+        @JsonProperty("sma_50_above_200")
+        private Boolean sma50Above200 = false;
+
+        @JsonProperty("sma_200_rising_3m")
+        private Boolean sma200Rising3m = false;
 
         @JsonProperty("above_21_ema")
         private Boolean above21Ema = false;
@@ -118,6 +139,12 @@ public class CustomScanDto {
         private double pullbackPct;
         @JsonProperty("rs_score")
         private double rsScore;
+        @JsonProperty("dist_from_52w_high_pct")
+        private double distFrom52wHighPct;
+        @JsonProperty("pct_above_52w_low")
+        private double pctAbove52wLow;
+        @JsonProperty("months_since_52w_high")
+        private double monthsSince52wHigh;
         @JsonProperty("purple_dots_4m")
         private int purpleDots4m;
         @JsonProperty("last_bar_range_pct")
@@ -128,6 +155,14 @@ public class CustomScanDto {
         private boolean above20Sma;
         @JsonProperty("sma_20_rising")
         private boolean sma20Rising;
+        @JsonProperty("above_50_sma")
+        private boolean above50Sma;
+        @JsonProperty("above_200_sma")
+        private boolean above200Sma;
+        @JsonProperty("sma_50_above_200")
+        private boolean sma50Above200;
+        @JsonProperty("sma_200_rising_3m")
+        private boolean sma200Rising3m;
         @JsonProperty("above_21_ema")
         private boolean above21Ema;
         @JsonProperty("above_50_ema")

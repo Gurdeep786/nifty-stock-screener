@@ -1,12 +1,13 @@
 import axios from 'axios';
+import { attachGlobalLoader } from '../utils/apiLoader';
 
 const rawBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081/api').replace(/\/+$/, '');
 const technicalBase = rawBase.endsWith('/v1') ? `${rawBase}/technical` : `${rawBase}/v1/technical`;
 
-const api = axios.create({
+const api = attachGlobalLoader(axios.create({
   baseURL: technicalBase,
   timeout: 30000,
-});
+}));
 
 export const discoveryApi = {
   getDiscoveryCandidates: async (strategy = 'SWING') => {

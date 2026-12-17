@@ -29,6 +29,8 @@ export async function exportScreenerToExcel(rows, marketEnv = null, presetLabel 
     '3M Return %',
     '4M Rally %',
     'Pullback %',
+    'Dist 52W High %',
+    'Up 52W Low %',
     'RS Rank',
     'Trend & VCP',
     'Active Patterns',
@@ -77,7 +79,7 @@ export async function exportScreenerToExcel(rows, marketEnv = null, presetLabel 
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B132B' } };
     c.alignment = {
       vertical: 'middle',
-      horizontal: idx <= 1 || idx === 13 || idx === 14 ? 'left' : idx === 12 ? 'center' : 'right',
+      horizontal: idx <= 1 || idx === 15 || idx === 16 ? 'left' : idx === 14 ? 'center' : 'right',
     };
     c.border = {
       ...thinBorder,
@@ -121,6 +123,8 @@ export async function exportScreenerToExcel(rows, marketEnv = null, presetLabel 
       Number(r.perf_3m_pct) / 100.0,
       Number(r.rally_4m_pct) / 100.0,
       -Number(r.pullback_pct) / 100.0,
+      -Number(r.dist_from_52w_high_pct ?? 0) / 100.0,
+      Number(r.pct_above_52w_low ?? 0) / 100.0,
       Math.round(Number(r.rs_score)),
       trendTags,
       signalsText,
@@ -138,9 +142,9 @@ export async function exportScreenerToExcel(rows, marketEnv = null, presetLabel 
       cell.alignment = {
         vertical: 'middle',
         horizontal:
-          colNumber <= 2 || colNumber === 14 || colNumber === 15
+          colNumber <= 2 || colNumber === 16 || colNumber === 17
             ? 'left'
-            : colNumber === 13
+            : colNumber === 15
             ? 'center'
             : 'right',
       };
@@ -203,29 +207,45 @@ export async function exportScreenerToExcel(rows, marketEnv = null, presetLabel 
           color: { argb: r.pullback_pct <= 25 ? 'FF94A3B8' : 'FFFFB020' },
         };
       } else if (colNumber === 13) {
+        cell.numFmt = '0.0%;-0.0%;0.0%';
+        cell.font = {
+          name: 'Segoe UI',
+          size: 10,
+          bold: (r.dist_from_52w_high_pct ?? 99) <= 25,
+          color: { argb: (r.dist_from_52w_high_pct ?? 99) <= 25 ? 'FF00E5A3' : 'FF94A3B8' },
+        };
+      } else if (colNumber === 14) {
+        cell.numFmt = '+0.0%;-0.0%;0.0%';
+        cell.font = {
+          name: 'Segoe UI',
+          size: 10,
+          bold: (r.pct_above_52w_low ?? 0) >= 50,
+          color: { argb: (r.pct_above_52w_low ?? 0) >= 50 ? 'FF00C2FF' : 'FF94A3B8' },
+        };
+      } else if (colNumber === 15) {
         cell.numFmt = '0';
         const bg = r.rs_score >= 80 ? 'FF0D3329' : r.rs_score >= 60 ? 'FF0E2C42' : zebraFill;
         const fg = r.rs_score >= 80 ? 'FF00E5A3' : r.rs_score >= 60 ? 'FF00C2FF' : 'FFCBD5E1';
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
         cell.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: fg } };
-      } else if (colNumber === 14) {
+      } else if (colNumber === 16) {
         cell.font = {
           name: 'Segoe UI',
           size: 9.5,
           bold: Boolean(r.vcp_contracting),
           color: { argb: r.vcp_contracting ? 'FFFFB020' : 'FF38BDF8' },
         };
-      } else if (colNumber === 15) {
+      } else if (colNumber === 17) {
         if ((r.entry_signals || []).length) {
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF191D3A' } };
           cell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF52F7C7' } };
         } else {
           cell.font = { name: 'Segoe UI', size: 9.5, color: { argb: 'FF64748B' } };
         }
-      } else if (colNumber === 16) {
+      } else if (colNumber === 18) {
         cell.numFmt = '0.0%';
         cell.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFFFB020' } };
-      } else if (colNumber === 17) {
+      } else if (colNumber === 19) {
         cell.numFmt = '0.0%';
         cell.font = { name: 'Segoe UI', size: 10, color: { argb: 'FF94A3B8' } };
       }
@@ -233,7 +253,7 @@ export async function exportScreenerToExcel(rows, marketEnv = null, presetLabel 
   });
 
   // Set clean column widths
-  const widths = [15, 28, 13, 14, 11, 14, 14, 11, 12, 12, 12, 12, 10, 26, 30, 9, 16];
+  const widths = [15, 28, 13, 14, 11, 14, 14, 11, 12, 12, 12, 12, 15, 14, 10, 26, 30, 9, 16];
   widths.forEach((w, idx) => {
     sheet.getColumn(idx + 1).width = w;
   });
