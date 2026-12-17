@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Chip, IconButton, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import ZoomInIcon from '@mui/icons-material/ZoomIn';
 import ZoomOutIcon from '@mui/icons-material/ZoomOut';
@@ -167,16 +167,20 @@ export function VolumeCandleChart({
   const [showPurpleDots, setShowPurpleDots] = useState(true);
 
   // Zoom & Pan state
-  const [visibleCount, setVisibleCount] = useState(data.length || 120);
+  const DEFAULT_VISIBLE = 90;
+  const [visibleCount, setVisibleCount] = useState(Math.min(DEFAULT_VISIBLE, data.length || DEFAULT_VISIBLE));
   const [endOffset, setEndOffset] = useState(0);
 
   // 2-Point Percentage Measurement Tool state
   const [measureMode, setMeasureMode] = useState(false);
   const [measurePoints, setMeasurePoints] = useState([]); // [ { date, close, index }, ... ]
   const [hoveredCandle, setHoveredCandle] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragRef = useRef({ active: false, startX: 0, startOffset: 0 });
+  const measureDragEdgeRef = useRef(null);
 
   useEffect(() => {
-    setVisibleCount(data.length || 120);
+    setVisibleCount(Math.min(DEFAULT_VISIBLE, data.length || DEFAULT_VISIBLE));
     setEndOffset(0);
     setMeasurePoints([]);
   }, [data]);
@@ -204,7 +208,7 @@ export function VolumeCandleChart({
   };
 
   const handleResetZoom = () => {
-    setVisibleCount(data.length || 120);
+    setVisibleCount(Math.min(DEFAULT_VISIBLE, data.length || DEFAULT_VISIBLE));
     setEndOffset(0);
   };
 
@@ -229,7 +233,13 @@ export function VolumeCandleChart({
     const diff = second.close - first.close;
     const pct = first.close > 0 ? (diff / first.close) * 100 : 0;
     const bars = Math.abs(second.index - first.index);
-    return { first, second, diff, pct, bars };
+    const d1 = new Date(String(first.date).slice(0, 10));
+    const d2 = new Date(String(second.date).slice(0, 10));
+    const days =
+      Number.isFinite(d1.getTime()) && Number.isFinite(d2.getTime())
+        ? Math.max(0, Math.round((d2 - d1) / 86400000))
+        : bars;
+    return { first, second, diff, pct, bars, days };
   }, [measurePoints]);
 
   const { enrichedData, avgVol30, yMin, yMax } = useMemo(() => {
@@ -494,7 +504,7 @@ export function VolumeCandleChart({
                 {measurement.pct >= 0 ? '+' : ''}
                 {measurement.pct.toFixed(2)}% ({measurement.diff >= 0 ? '+' : ''}₹{measurement.diff.toFixed(2)})
               </strong>{' '}
-              • {measurement.bars} bars
+              • {measurement.bars} bars • {measurement.days}d
             </Typography>
           )}
           {measurePoints.length > 0 && (
@@ -514,7 +524,35 @@ export function VolumeCandleChart({
           if (e.deltaY < 0) handleZoomIn();
           else if (e.deltaY > 0) handleZoomOut();
         }}
-        sx={{ position: 'relative', width: '100%', height: priceHeight, cursor: measureMode ? 'crosshair' : 'default' }}
+        onMouseDown={(e) => {
+          if (e.button !== 0 || measureMode) return;
+          dragRef.current = { active: true, startX: e.clientX, startOffset: endOffset };
+          setIsDragging(true);
+        }}
+        onMouseMove={(e) => {
+          if (!dragRef.current.active) return;
+          const width = e.currentTarget.clientWidth || 800;
+          const dx = e.clientX - dragRef.current.startX;
+          const barsDelta = Math.round((dx / width) * visibleCount);
+          const maxOffset = Math.max(0, data.length - visibleCount);
+          const nextOffset = Math.max(0, Math.min(maxOffset, dragRef.current.startOffset + barsDelta));
+          setEndOffset(nextOffset);
+        }}
+        onMouseUp={() => {
+          dragRef.current.active = false;
+          setIsDragging(false);
+        }}
+        onMouseLeave={() => {
+          dragRef.current.active = false;
+          setIsDragging(false);
+        }}
+        sx={{
+          position: 'relative',
+          width: '100%',
+          height: priceHeight,
+          userSelect: 'none',
+          cursor: measureMode ? 'crosshair' : isDragging ? 'grabbing' : 'grab',
+        }}
       >
         {/* Groww-style Top-Left OHLCV HUD */}
         {activeCandle && (
@@ -559,7 +597,32 @@ export function VolumeCandleChart({
             onClick={handleChartClick}
             onMouseMove={(state) => {
               const pt = state?.activePayload?.[0]?.payload;
-              if (pt) setHoveredCandle(pt);
+              if (pt) {
+                setHoveredCandle(pt);
+                if (measureMode && measureDragEdgeRef.current !== null && measurePoints.length === 2) {
+                  const idx = data.findIndex((item) => item.date === pt.date);
+                  if (idx !== -1) {
+                    const updated = { date: pt.date, close: Number(pt.close), index: idx };
+                    setMeasurePoints((prev) => {
+                      if (prev.length !== 2) return prev;
+                      return measureDragEdgeRef.current === 0 ? [updated, prev[1]] : [prev[0], updated];
+                    });
+                  }
+                }
+              }
+            }}
+            onMouseDown={(state) => {
+              if (!measureMode || measurePoints.length !== 2) return;
+              const pt = state?.activePayload?.[0]?.payload;
+              if (!pt) return;
+              const idx = data.findIndex((item) => item.date === pt.date);
+              if (idx === -1) return;
+              const dist0 = Math.abs(idx - measurePoints[0].index);
+              const dist1 = Math.abs(idx - measurePoints[1].index);
+              measureDragEdgeRef.current = dist0 <= dist1 ? 0 : 1;
+            }}
+            onMouseUp={() => {
+              measureDragEdgeRef.current = null;
             }}
             onMouseLeave={() => setHoveredCandle(null)}
             margin={{ top: 34, right: 12, left: 4, bottom: 0 }}
@@ -568,16 +631,21 @@ export function VolumeCandleChart({
             <XAxis
               dataKey="date"
               tick={{ fill: '#94A3B8', fontSize: 11 }}
-              minTickGap={36}
+              minTickGap={42}
               tickFormatter={(d) => {
                 if (typeof d !== 'string') return d;
                 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
                 if (d.length >= 10) {
                   const yr = d.slice(0, 4);
                   const mo = parseInt(d.slice(5, 7), 10);
+                  const dd = d.slice(8, 10);
                   const mName = months[mo - 1] || d.slice(5, 7);
                   if (d.length > 10) {
-                    return `${mName} ${d.slice(8, 10)} ${d.slice(11, 16)}`;
+                    return `${mName} ${dd} ${d.slice(11, 16)}`;
+                  }
+                  // Adaptive Groww-style axis: day-level when zoomed in, month+year when zoomed out
+                  if (visibleCount <= 75) {
+                    return `${mName} ${dd}`;
                   }
                   return `${mName} '${yr.slice(2)}`;
                 }
@@ -600,7 +668,7 @@ export function VolumeCandleChart({
                 stroke={measurement.pct >= 0 ? '#00E5A3' : '#FF4D6D'}
                 strokeOpacity={0.45}
                 label={{
-                  value: `${measurement.pct >= 0 ? '+' : ''}${measurement.pct.toFixed(2)}%  (${measurement.diff >= 0 ? '+' : ''}₹${measurement.diff.toFixed(2)})  •  ${measurement.bars} bars`,
+                  value: `${measurement.pct >= 0 ? '+' : ''}${measurement.pct.toFixed(2)}%  (${measurement.diff >= 0 ? '+' : ''}₹${measurement.diff.toFixed(2)})  •  ${measurement.bars} bars • ${measurement.days}d`,
                   position: 'insideTop',
                   fill: '#F8FAFC',
                   fontSize: 12,
