@@ -56,6 +56,7 @@ import { VolumeCandleChart } from '../components/VolumeCandleChart';
 
 const INITIAL_PARAMS = {
   universe_limit: 150,
+  custom_symbols_text: '',
 
   // 1. Price & Liquidity
   use_min_price: true,
@@ -277,6 +278,7 @@ export function CustomScanPage() {
 
   // Quick Chart Modal
   const [chartSymbol, setChartSymbol] = useState(null);
+  const [chartInterval, setChartInterval] = useState('1d');
   const [chartData, setChartData] = useState([]);
   const [chartLoading, setChartLoading] = useState(false);
   const [chartError, setChartError] = useState(null);
@@ -459,6 +461,10 @@ export function CustomScanPage() {
     require_vcp_contraction: Boolean(p.require_vcp_contraction),
     entry_signals: p.entry_signals || [],
     signal_mode: p.signal_mode || 'ANY',
+    custom_symbols: (p.custom_symbols_text || '')
+      .split(/[\s,]+/)
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean),
   });
 
   const executeScan = async (forceRefresh = false, overrideParams = null) => {
@@ -480,20 +486,25 @@ export function CustomScanPage() {
     }
   };
 
-  const openQuickChart = async (row) => {
-    setChartSymbol(row.symbol);
-    setSelectedStockMeta(row);
+  const fetchChartCandles = async (sym, tf = '1d') => {
+    setChartInterval(tf);
     setChartLoading(true);
     setChartError(null);
     try {
-      const res = await customScanApi.getQuickChart(row.symbol, 120);
+      const res = await customScanApi.getQuickChart(sym, 120, tf);
       setChartData(res.candles || []);
     } catch (err) {
-      setChartError(err?.response?.data?.detail || 'Failed to load daily candles');
+      setChartError(err?.response?.data?.detail || 'Failed to load candles');
       setChartData([]);
     } finally {
       setChartLoading(false);
     }
+  };
+
+  const openQuickChart = async (row) => {
+    setChartSymbol(row.symbol);
+    setSelectedStockMeta(row);
+    await fetchChartCandles(row.symbol, '1d');
   };
 
   const handleExportExcel = async (rowsToExport) => {
@@ -878,7 +889,21 @@ export function CustomScanPage() {
             <MenuItem value={50}>NIFTY 50 Liquid</MenuItem>
             <MenuItem value={150}>Top 150 Equities</MenuItem>
             <MenuItem value={500}>NIFTY 500</MenuItem>
+            <MenuItem value={2500}>All NSE (2000+)</MenuItem>
           </Select>
+
+          <TextField
+            size="small"
+            placeholder="Custom symbols (e.g. PARAS, IVALUE)"
+            value={params.custom_symbols_text}
+            onChange={(e) => setField('custom_symbols_text', e.target.value)}
+            sx={{
+              minWidth: 210,
+              bgcolor: '#111A2E',
+              '& .MuiInputBase-input': { fontSize: '0.8rem', py: 0.78 },
+              '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(148,163,184,0.22)' },
+            }}
+          />
 
           <Select
             size="small"
@@ -1798,7 +1823,7 @@ export function CustomScanPage() {
         <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1 }}>
           <Box>
             <Typography variant="h6" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
-              {chartSymbol} — Daily Price &amp; Moving Averages
+              {chartSymbol} — {chartInterval.toUpperCase()} Price &amp; Moving Averages
             </Typography>
             {selectedStockMeta && (
               <Typography variant="caption" sx={{ color: '#94A3B8' }}>
@@ -1819,7 +1844,13 @@ export function CustomScanPage() {
             <Alert severity="warning">{chartError}</Alert>
           ) : (
             <Box sx={{ pt: 1 }}>
-              <VolumeCandleChart data={chartData} priceHeight={340} volumeHeight={125} />
+              <VolumeCandleChart
+                data={chartData}
+                priceHeight={340}
+                volumeHeight={125}
+                interval={chartInterval}
+                onIntervalChange={(tf) => fetchChartCandles(chartSymbol, tf)}
+              />
             </Box>
           )}
         </DialogContent>

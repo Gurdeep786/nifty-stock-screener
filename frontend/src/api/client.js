@@ -109,10 +109,11 @@ export const customScanApi = {
     return res.data;
   },
 
-  getQuickChart: async (symbol, days = 120) => {
-    const res = await api.get(`/scan/candles/${encodeURIComponent(symbol)}?days=${days}`, {
-      timeout: 30000,
-    });
+  getQuickChart: async (symbol, days = 120, interval = '1d') => {
+    const res = await api.get(
+      `/scan/candles/${encodeURIComponent(symbol)}?days=${days}&interval=${encodeURIComponent(interval)}`,
+      { timeout: 30000 }
+    );
     return res.data;
   },
 };

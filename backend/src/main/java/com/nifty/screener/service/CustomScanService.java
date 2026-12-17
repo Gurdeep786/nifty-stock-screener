@@ -68,6 +68,8 @@ public class CustomScanService {
     private final Map<String, List<OhlcvBar>> barsCache = new ConcurrentHashMap<>();
     private volatile List<OhlcvBar> indexBarsCache = null;
     private volatile long cacheUpdatedAtMs = 0L;
+    private final Map<String, StockMeta> dynamicNseUniverse = new ConcurrentHashMap<>();
+    private volatile boolean nseUniverseLoaded = false;
 
     public List<ScanPreset> getPresets() {
         return List.of(
@@ -167,8 +169,77 @@ public class CustomScanService {
         return m;
     }
 
-    private List<StockMeta> resolveUniverse(int limit) {
+    private synchronized void ensureNseUniverseLoaded() {
+        if (nseUniverseLoaded && !dynamicNseUniverse.isEmpty()) return;
+        // 1. Fetch NIFTY 500 CSV (includes Company Name & Industry/Sector)
+        try {
+            HttpRequest req500 = HttpRequest.newBuilder(URI.create("https://archives.nseindia.com/content/indices/ind_nifty500list.csv"))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                    .GET()
+                    .build();
+            HttpResponse<String> resp = httpClient.send(req500, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() == 200 && resp.body() != null) {
+                String[] lines = resp.body().split("\\r?\\n");
+                for (int i = 1; i < lines.length; i++) {
+                    String[] cols = lines[i].split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", -1);
+                    if (cols.length >= 3) {
+                        String name = cols[0].replace("\"", "").trim();
+                        String sector = cols[1].replace("\"", "").trim();
+                        String sym = cols[2].replace("\"", "").trim().toUpperCase();
+                        if (!sym.isEmpty()) {
+                            dynamicNseUniverse.putIfAbsent(sym, new StockMeta(sym, name, sector));
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Could not fetch NIFTY 500 CSV: {}", e.getMessage());
+        }
+
+        // 2. Fetch All NSE Equity List CSV (2000+ cash stocks, EQ series)
+        try {
+            HttpRequest reqAll = HttpRequest.newBuilder(URI.create("https://archives.nseindia.com/content/equities/EQUITY_L.csv"))
+                    .timeout(Duration.ofSeconds(12))
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                    .GET()
+                    .build();
+            HttpResponse<String> resp = httpClient.send(reqAll, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() == 200 && resp.body() != null) {
+                String[] lines = resp.body().split("\\r?\\n");
+                for (int i = 1; i < lines.length; i++) {
+                    String[] cols = lines[i].split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", -1);
+                    if (cols.length >= 3) {
+                        String sym = cols[0].replace("\"", "").trim().toUpperCase();
+                        String name = cols[1].replace("\"", "").trim();
+                        String series = cols[2].replace("\"", "").trim().toUpperCase();
+                        if (!sym.isEmpty() && ("EQ".equals(series) || "BE".equals(series))) {
+                            dynamicNseUniverse.putIfAbsent(sym, new StockMeta(sym, name, null));
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Could not fetch NSE EQUITY_L CSV: {}", e.getMessage());
+        }
+
+        nseUniverseLoaded = !dynamicNseUniverse.isEmpty();
+        log.info("Dynamic NSE universe loaded: {} symbols", dynamicNseUniverse.size());
+    }
+
+    private List<StockMeta> resolveUniverse(int limit, List<String> customSymbols) {
+        ensureNseUniverseLoaded();
         Map<String, StockMeta> ordered = new LinkedHashMap<>();
+
+        if (customSymbols != null) {
+            for (String raw : customSymbols) {
+                if (raw == null || raw.isBlank()) continue;
+                String sym = raw.trim().toUpperCase().replace(".NS", "");
+                StockMeta dyn = dynamicNseUniverse.get(sym);
+                ordered.putIfAbsent(sym, dyn != null ? dyn : new StockMeta(sym, sym, null));
+            }
+        }
+
         Map<String, Stock> dbStocks = new HashMap<>();
         try {
             for (Stock s : stockRepository.findAll()) {
@@ -179,23 +250,27 @@ public class CustomScanService {
 
         for (String sym : LIQUID_PRIORITY_SYMBOLS) {
             Stock st = dbStocks.get(sym);
-            ordered.put(sym, new StockMeta(
+            StockMeta dyn = dynamicNseUniverse.get(sym);
+            ordered.putIfAbsent(sym, new StockMeta(
                     sym,
-                    st != null ? st.getName() : sym,
-                    st != null ? st.getSector() : null
+                    st != null ? st.getName() : (dyn != null ? dyn.name() : sym),
+                    st != null ? st.getSector() : (dyn != null ? dyn.sector() : null)
             ));
         }
         for (Stock st : dbStocks.values()) {
             String sym = st.getSymbol().toUpperCase();
             ordered.putIfAbsent(sym, new StockMeta(sym, st.getName(), st.getSector()));
         }
-        return ordered.values().stream().limit(Math.max(20, Math.min(limit, 500))).toList();
+        for (StockMeta dyn : dynamicNseUniverse.values()) {
+            ordered.putIfAbsent(dyn.symbol(), dyn);
+        }
+        return ordered.values().stream().limit(Math.max(1, Math.min(limit, 2500))).toList();
     }
 
     public CustomScanResponse runCustomScan(CustomScanRequest req) {
         int limit = req.getUniverseLimit() != null ? req.getUniverseLimit() : 150;
         boolean forceRefresh = Boolean.TRUE.equals(req.getForceRefresh());
-        List<StockMeta> universe = resolveUniverse(limit);
+        List<StockMeta> universe = resolveUniverse(limit, req.getCustomSymbols());
         List<String> symbols = universe.stream().map(StockMeta::symbol).toList();
 
         boolean fromCache = ensureMarketDataLoaded(symbols, forceRefresh);
@@ -351,13 +426,37 @@ public class CustomScanService {
     }
 
     public List<CandlePoint> getQuickCandles(String rawSymbol, int days) {
+        return getQuickCandles(rawSymbol, days, "1d");
+    }
+
+    public List<CandlePoint> getQuickCandles(String rawSymbol, int days, String rawInterval) {
         String sym = rawSymbol.trim().toUpperCase().replace(".NS", "");
-        List<OhlcvBar> bars = barsCache.get(sym);
-        if (bars == null || bars.isEmpty()) {
-            bars = fetchYahooChart(sym + ".NS", "2y");
-            if (bars != null && bars.size() >= 25) {
-                barsCache.put(sym, bars);
+        String interval = rawInterval == null ? "1d" : rawInterval.trim().toLowerCase();
+        String yahooInterval = switch (interval) {
+            case "1m", "5m", "15m", "1wk", "1mo" -> interval;
+            case "1h", "60m" -> "60m";
+            default -> "1d";
+        };
+        String yahooRange = switch (yahooInterval) {
+            case "1m" -> "5d";
+            case "5m", "15m" -> "1mo";
+            case "60m" -> "3mo";
+            case "1wk" -> "5y";
+            case "1mo" -> "10y";
+            default -> "2y";
+        };
+
+        List<OhlcvBar> bars;
+        if ("1d".equals(yahooInterval)) {
+            bars = barsCache.get(sym);
+            if (bars == null || bars.isEmpty()) {
+                bars = fetchYahooChart(sym + ".NS", yahooRange, yahooInterval);
+                if (bars != null && bars.size() >= 25) {
+                    barsCache.put(sym, bars);
+                }
             }
+        } else {
+            bars = fetchYahooChart(sym + ".NS", yahooRange, yahooInterval);
         }
         if (bars == null || bars.isEmpty()) return List.of();
 
@@ -365,6 +464,10 @@ public class CustomScanService {
         double[] close = bars.stream().mapToDouble(OhlcvBar::getClose).toArray();
         double[] sma10 = sma(close, 10);
         double[] sma20 = sma(close, 20);
+        double[] sma50 = sma(close, 50);
+        double[] sma200 = sma(close, 200);
+        double[] ema10 = ema(close, 10);
+        double[] ema20 = ema(close, 20);
         double[] ema21 = ema(close, 21);
         double[] ema50 = ema(close, 50);
         double[] ema200 = ema(close, 200);
@@ -387,6 +490,10 @@ public class CustomScanService {
                     .purpleDot(pd)
                     .sma10(Double.isNaN(sma10[i]) ? null : round2(sma10[i]))
                     .sma20(Double.isNaN(sma20[i]) ? null : round2(sma20[i]))
+                    .sma50(Double.isNaN(sma50[i]) ? null : round2(sma50[i]))
+                    .sma200(Double.isNaN(sma200[i]) ? null : round2(sma200[i]))
+                    .ema10(round2(ema10[i]))
+                    .ema20(round2(ema20[i]))
                     .ema21(round2(ema21[i]))
                     .ema50(round2(ema50[i]))
                     .ema200(i >= 180 ? round2(ema200[i]) : null)
@@ -440,9 +547,14 @@ public class CustomScanService {
     }
 
     private List<OhlcvBar> fetchYahooChart(String yahooTicker, String range) {
+        return fetchYahooChart(yahooTicker, range, "1d");
+    }
+
+    private List<OhlcvBar> fetchYahooChart(String yahooTicker, String range, String interval) {
         try {
             String encoded = URLEncoder.encode(yahooTicker, StandardCharsets.UTF_8);
-            String url = "https://query1.finance.yahoo.com/v8/finance/chart/" + encoded + "?range=" + range + "&interval=1d";
+            String url = "https://query1.finance.yahoo.com/v8/finance/chart/" + encoded + "?range=" + range + "&interval=" + interval;
+            boolean isIntraday = interval.endsWith("m") && !"1mo".equals(interval);
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofSeconds(10))
                     .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
@@ -480,7 +592,10 @@ public class CustomScanService {
                 long v = volumes.get(i) != null && !volumes.get(i).isNull() ? volumes.get(i).asLong() : 0L;
 
                 long ts = timestamps.get(i).asLong();
-                String dateStr = Instant.ofEpochSecond(ts).atZone(IST).toLocalDate().toString();
+                var zdt = Instant.ofEpochSecond(ts).atZone(IST);
+                String dateStr = isIntraday
+                        ? String.format("%02d-%02d %02d:%02d", zdt.getMonthValue(), zdt.getDayOfMonth(), zdt.getHour(), zdt.getMinute())
+                        : zdt.toLocalDate().toString();
                 bars.add(OhlcvBar.builder().date(dateStr).open(o).high(h).low(l).close(c).volume(v).build());
             }
             return bars;

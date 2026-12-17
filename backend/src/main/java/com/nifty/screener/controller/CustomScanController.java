@@ -29,15 +29,17 @@ public class CustomScanController {
     @GetMapping("/candles/{symbol}")
     public ResponseEntity<Map<String, Object>> getQuickCandles(
             @PathVariable String symbol,
-            @RequestParam(defaultValue = "120") int days
+            @RequestParam(defaultValue = "120") int days,
+            @RequestParam(defaultValue = "1d") String interval
     ) {
-        int clampedDays = Math.max(30, Math.min(days, 250));
-        List<CandlePoint> candles = customScanService.getQuickCandles(symbol, clampedDays);
+        int clampedDays = Math.max(30, Math.min(days, 300));
+        List<CandlePoint> candles = customScanService.getQuickCandles(symbol, clampedDays, interval);
         if (candles.isEmpty()) {
             return ResponseEntity.status(404).body(Map.of("detail", "No free candle data available for " + symbol.toUpperCase()));
         }
         return ResponseEntity.ok(Map.of(
                 "symbol", symbol.trim().toUpperCase().replace(".NS", ""),
+                "interval", interval,
                 "count", candles.size(),
                 "candles", candles
         ));

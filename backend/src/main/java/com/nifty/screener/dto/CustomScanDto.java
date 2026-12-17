@@ -108,6 +108,9 @@ public class CustomScanDto {
 
         @JsonProperty("signal_mode")
         private String signalMode = "ANY";
+
+        @JsonProperty("custom_symbols")
+        private List<String> customSymbols = new ArrayList<>();
     }
 
     @Data
@@ -250,6 +253,10 @@ public class CustomScanDto {
         private boolean purpleDot;
         private Double sma10;
         private Double sma20;
+        private Double sma50;
+        private Double sma200;
+        private Double ema10;
+        private Double ema20;
         private Double ema21;
         private Double ema50;
         private Double ema200;
