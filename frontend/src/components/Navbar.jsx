@@ -6,7 +6,7 @@ import {
 } from '@mui/material';
 import ShowChartIcon from '@mui/icons-material/ShowChart';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import BookmarkIcon from '@mui/icons-material/Bookmark';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import BarChartIcon from '@mui/icons-material/BarChart';
@@ -113,13 +113,13 @@ export const Navbar = ({
 
         {/* Central Submenu Navigation Bar */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-          {/* 1. Flagship: AI Opportunity Engine */}
+          {/* 1. Watchlist */}
           <Button
             onClick={() => onTabChange(8)}
-            startIcon={<AutoAwesomeIcon sx={{ color: currentTab === 8 ? '#10B981' : '#38BDF8', fontSize: 18 }} />}
+            startIcon={<BookmarkIcon sx={{ color: currentTab === 8 ? '#10B981' : '#38BDF8', fontSize: 18 }} />}
             sx={getNavButtonSx(currentTab === 8)}
           >
-            AI Opportunities
+            Watchlist
           </Button>
 
           {/* Standalone Custom Swing Scan Screen */}

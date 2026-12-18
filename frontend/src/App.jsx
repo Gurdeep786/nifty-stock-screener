@@ -25,7 +25,7 @@ import { OwnershipDashboardContainer } from './ownership/pages/OwnershipDashboar
 import { QuadFactorResearchPage } from './ownership/pages/QuadFactorResearchPage';
 
 // Part 6: Combined AI Filtering & Opportunity Engine (Separate Folder)
-import { CombinedOpportunityPage } from './combined/pages/CombinedOpportunityPage';
+import { WatchlistPage } from './pages/WatchlistPage';
 
 import { discoveryApi } from './api/client';
 
@@ -150,12 +150,8 @@ export const App = () => {
             />
           )}
 
-          {/* Tab 8: Part 6 Combined AI Filtering & Opportunity Engine */}
-          {currentTab === 8 && (
-            <CombinedOpportunityPage
-              onSelectStock={handleSelectOwnershipStock}
-            />
-          )}
+          {/* Tab 8: Watchlist */}
+          {currentTab === 8 && <WatchlistPage />}
 
           {/* Tab 9: Quad-Factor Research Matrix (Technical + Fundamental + News + Ownership) */}
           {currentTab === 9 && (

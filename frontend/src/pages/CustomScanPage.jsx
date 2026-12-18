@@ -25,6 +25,11 @@ import {
   TextField,
   Tooltip,
   Typography,
+  Popover,
+  List,
+  ListItemButton,
+  ListItemText,
+  Snackbar,
 } from '@mui/material';
 import { MaterialReactTable } from 'material-react-table';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -41,6 +46,8 @@ import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import FilterListIcon from '@mui/icons-material/FilterList';
+import BookmarkAddIcon from '@mui/icons-material/BookmarkAdd';
+import AddIcon from '@mui/icons-material/Add';
 import {
   CartesianGrid,
   ComposedChart,
@@ -52,7 +59,7 @@ import {
   YAxis,
   Legend,
 } from 'recharts';
-import { customScanApi } from '../api/client';
+import { customScanApi, watchlistApi } from '../api/client';
 import { exportScreenerToExcel } from '../utils/excelExport';
 import { VolumeCandleChart } from '../components/VolumeCandleChart';
 
@@ -281,6 +288,50 @@ export function CustomScanPage() {
   // Quick Chart Modal
   const [chartSymbol, setChartSymbol] = useState(null);
   const [chartFullScreen, setChartFullScreen] = useState(false);
+  const [wlAnchor, setWlAnchor] = useState(null);
+  const [wlCategories, setWlCategories] = useState([]);
+  const [wlAddingCat, setWlAddingCat] = useState(false);
+  const [wlNewCat, setWlNewCat] = useState('');
+  const [wlToast, setWlToast] = useState('');
+
+  const handleOpenWatchlistMenu = async (e) => {
+    setWlAnchor(e.currentTarget);
+    try {
+      const cats = await watchlistApi.getCategories();
+      setWlCategories(cats || []);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCreateWlCategory = async () => {
+    const trimmed = wlNewCat.trim();
+    if (!trimmed) return;
+    try {
+      const created = await watchlistApi.createCategory(trimmed);
+      setWlCategories((prev) => (prev.some((c) => c.id === created.id) ? prev : [...prev, created]));
+      setWlNewCat('');
+      setWlAddingCat(false);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleAddToWatchlist = async (cat) => {
+    if (!chartSymbol) return;
+    try {
+      await watchlistApi.addItem({
+        categoryId: cat.id,
+        symbol: chartSymbol,
+        companyName: selectedStockMeta?.company_name || chartSymbol,
+        sector: selectedStockMeta?.sector || null,
+      });
+      setWlAnchor(null);
+      setWlToast(`Added ${chartSymbol} to "${cat.name}"`);
+    } catch {
+      setWlToast(`Failed to add ${chartSymbol}`);
+    }
+  };
   const [chartInterval, setChartInterval] = useState('1d');
   const [chartData, setChartData] = useState([]);
   const [chartLoading, setChartLoading] = useState(false);
@@ -1871,7 +1922,24 @@ export function CustomScanPage() {
               </Typography>
             )}
           </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<BookmarkAddIcon />}
+              onClick={handleOpenWatchlistMenu}
+              sx={{
+                textTransform: 'none',
+                fontWeight: 700,
+                fontSize: '0.75rem',
+                color: '#10B981',
+                borderColor: 'rgba(16, 185, 129, 0.45)',
+                bgcolor: 'rgba(16, 185, 129, 0.08)',
+                '&:hover': { bgcolor: 'rgba(16, 185, 129, 0.16)', borderColor: '#10B981' },
+              }}
+            >
+              Add to Watchlist
+            </Button>
             <Tooltip title={chartFullScreen ? 'Exit Full Screen' : 'Full Screen'}>
               <IconButton onClick={() => setChartFullScreen((f) => !f)} sx={{ color: '#00C2FF' }}>
                 {chartFullScreen ? <FullscreenExitIcon /> : <FullscreenIcon />}
@@ -1889,6 +1957,77 @@ export function CustomScanPage() {
           </Box>
         </DialogTitle>
         <DialogContent>
+          {/* Watchlist Category Popover */}
+          <Popover
+            open={Boolean(wlAnchor)}
+            anchorEl={wlAnchor}
+            onClose={() => {
+              setWlAnchor(null);
+              setWlAddingCat(false);
+            }}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+            transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+            PaperProps={{
+              sx: {
+                bgcolor: '#0B1222',
+                border: '1px solid rgba(56, 189, 248, 0.3)',
+                borderRadius: 1.5,
+                minWidth: 230,
+                p: 0.5,
+              },
+            }}
+          >
+            {!wlAddingCat ? (
+              <ListItemButton
+                onClick={() => setWlAddingCat(true)}
+                sx={{ borderRadius: 1, color: '#38BDF8', py: 0.75 }}
+              >
+                <AddIcon fontSize="small" sx={{ mr: 1 }} />
+                <ListItemText primary="Add Category" primaryTypographyProps={{ fontSize: '0.82rem', fontWeight: 700 }} />
+              </ListItemButton>
+            ) : (
+              <Box sx={{ p: 1, display: 'flex', gap: 0.5, alignItems: 'center' }}>
+                <TextField
+                  size="small"
+                  autoFocus
+                  placeholder="New category..."
+                  value={wlNewCat}
+                  onChange={(e) => setWlNewCat(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleCreateWlCategory();
+                    if (e.key === 'Escape') setWlAddingCat(false);
+                  }}
+                  sx={{ flex: 1, '& input': { py: 0.5, fontSize: '0.78rem', color: '#F8FAFC' } }}
+                />
+                <Button size="small" variant="contained" onClick={handleCreateWlCategory} sx={{ textTransform: 'none', minWidth: 52, py: 0.4 }}>
+                  Save
+                </Button>
+              </Box>
+            )}
+            <Divider sx={{ borderColor: 'rgba(148,163,184,0.16)', my: 0.5 }} />
+            <List dense disablePadding>
+              {wlCategories.map((cat) => (
+                <ListItemButton
+                  key={cat.id}
+                  onClick={() => handleAddToWatchlist(cat)}
+                  sx={{ borderRadius: 1, '&:hover': { bgcolor: 'rgba(16,185,129,0.12)' } }}
+                >
+                  <ListItemText
+                    primary={cat.name}
+                    primaryTypographyProps={{ fontSize: '0.82rem', color: '#E2E8F0', fontWeight: 600 }}
+                  />
+                </ListItemButton>
+              ))}
+            </List>
+          </Popover>
+
+          <Snackbar
+            open={Boolean(wlToast)}
+            autoHideDuration={2600}
+            onClose={() => setWlToast('')}
+            message={wlToast}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+          />
           {chartLoading ? (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
               <CircularProgress />

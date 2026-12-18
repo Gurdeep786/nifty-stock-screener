@@ -118,3 +118,25 @@ export const customScanApi = {
   },
 };
 
+export const watchlistApi = {
+  getCategories: async () => {
+    const res = await api.get('/watchlist/categories');
+    return res.data;
+  },
+  createCategory: async (name) => {
+    const res = await api.post('/watchlist/categories', { name });
+    return res.data;
+  },
+  getItems: async (categoryId) => {
+    const res = await api.get(`/watchlist/items?categoryId=${categoryId}`, { timeout: 60000 });
+    return res.data;
+  },
+  addItem: async ({ categoryId, symbol, companyName, sector }) => {
+    const res = await api.post('/watchlist/items', { categoryId, symbol, companyName, sector });
+    return res.data;
+  },
+  removeItem: async (id) => {
+    await api.delete(`/watchlist/items/${id}`);
+  },
+};
+
