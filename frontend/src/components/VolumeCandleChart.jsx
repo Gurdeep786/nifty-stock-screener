@@ -74,7 +74,8 @@ function CandleShape(props) {
   const baseWidth = Math.max(width, 4);
   let candleWidth = Math.max(3, baseWidth * 0.72);
   if (volumeWeighted) {
-    const scale = Math.min(Math.max(0.32 + rvol * 0.44, 0.34), 1.55);
+    // Balanced Groww-like thickness (46%–88% of slot width) so normal candles are readable and high-vol never overlaps
+    const scale = Math.min(Math.max(0.46 + Math.min(rvol, 2.5) * 0.17, 0.46), 0.88);
     candleWidth = Math.max(2.2, baseWidth * scale);
   }
 
@@ -151,6 +152,45 @@ function CustomCandleTooltip({ active, payload }) {
           </div>
         )}
       </Box>
+
+      {/* Bottom Volume Bars: shown ONLY in standard Candles mode */}
+      {chartStyle === 'candles' && (
+        <Box sx={{ width: '100%', height: volumeHeight }}>
+          <ResponsiveContainer>
+            <ComposedChart data={enrichedData} margin={{ top: 4, right: 12, left: 4, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.08)" />
+              <XAxis dataKey="date" hide />
+              <YAxis
+                tick={{ fill: '#94A3B8', fontSize: 10 }}
+                width={60}
+                orientation="right"
+                tickFormatter={(v) => formatVolume(v)}
+              />
+              <RechartsTooltip
+                formatter={(v) => formatVolume(v)}
+                contentStyle={{
+                  backgroundColor: '#0B1222',
+                  border: '1px solid rgba(0, 194, 255, 0.28)',
+                  borderRadius: 8,
+                  fontSize: 12,
+                }}
+              />
+              {avgVol30 > 0 && (
+                <ReferenceLine y={avgVol30} stroke="#00C2FF" strokeDasharray="3 3" strokeOpacity={0.75} />
+              )}
+              <Bar dataKey="volume" name="Volume" isAnimationActive={false}>
+                {enrichedData.map((entry, idx) => (
+                  <Cell
+                    key={`vol-${idx}`}
+                    fill={entry.isUp ? '#00E5A3' : '#FF4D6D'}
+                    fillOpacity={entry.rvol >= 2 ? 0.92 : 0.6}
+                  />
+                ))}
+              </Bar>
+            </ComposedChart>
+          </ResponsiveContainer>
+        </Box>
+      )}
     </Box>
   );
 }
@@ -163,7 +203,7 @@ export function VolumeCandleChart({
   onIntervalChange = null,
 }) {
   const [chartStyle, setChartStyle] = useState('volume_candles');
-  const [activeMAs, setActiveMAs] = useState(['sma20', 'ema21', 'ema50']);
+  const [activeMAs, setActiveMAs] = useState(['sma10', 'sma20']);
   const [showPurpleDots, setShowPurpleDots] = useState(true);
 
   // Zoom & Pan state
@@ -175,13 +215,16 @@ export function VolumeCandleChart({
   const [measureMode, setMeasureMode] = useState(false);
   const [measurePoints, setMeasurePoints] = useState([]); // [ { date, close, index }, ... ]
   const [hoveredCandle, setHoveredCandle] = useState(null);
+  const [crosshair, setCrosshair] = useState(null); // { x, y, dateLabel, price }
+  const [yOffset, setYOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  const dragRef = useRef({ active: false, startX: 0, startOffset: 0 });
+  const dragRef = useRef({ active: false, startX: 0, startY: 0, startOffset: 0, startYOffset: 0 });
   const measureDragEdgeRef = useRef(null);
 
   useEffect(() => {
     setVisibleCount(Math.min(DEFAULT_VISIBLE, data.length || DEFAULT_VISIBLE));
     setEndOffset(0);
+    setYOffset(0);
     setMeasurePoints([]);
   }, [data]);
 
@@ -210,6 +253,7 @@ export function VolumeCandleChart({
   const handleResetZoom = () => {
     setVisibleCount(Math.min(DEFAULT_VISIBLE, data.length || DEFAULT_VISIBLE));
     setEndOffset(0);
+    setYOffset(0);
   };
 
   const handleChartClick = (state) => {
@@ -266,10 +310,7 @@ export function VolumeCandleChart({
       if (hi > maxPrice) maxPrice = hi;
       const vol = Number(d.volume) || 0;
       const rvol = meanVol > 0 ? vol / meanVol : 1;
-      const isUp =
-        d.day_change_pct !== undefined && d.day_change_pct !== null
-          ? Number(d.day_change_pct) >= 0
-          : Number(d.close) >= Number(d.open ?? d.close);
+      const isUp = Number(d.close) >= Number(d.open ?? d.close);
       return {
         ...d,
         hlRange: [lo, hi],
@@ -279,13 +320,15 @@ export function VolumeCandleChart({
     });
 
     const pad = Number.isFinite(maxPrice - minPrice) ? (maxPrice - minPrice) * 0.06 : 0;
+    const baseMin = Number.isFinite(minPrice) ? Math.floor((minPrice - pad) * 100) / 100 : 'auto';
+    const baseMax = Number.isFinite(maxPrice) ? Math.ceil((maxPrice + pad) * 100) / 100 : 'auto';
     return {
       enrichedData: mapped,
       avgVol30: Math.round(meanVol),
-      yMin: Number.isFinite(minPrice) ? Math.floor((minPrice - pad) * 100) / 100 : 'auto',
-      yMax: Number.isFinite(maxPrice) ? Math.ceil((maxPrice + pad) * 100) / 100 : 'auto',
+      yMin: typeof baseMin === 'number' ? Math.round((baseMin + yOffset) * 100) / 100 : baseMin,
+      yMax: typeof baseMax === 'number' ? Math.round((baseMax + yOffset) * 100) / 100 : baseMax,
     };
-  }, [data, visibleCount, endOffset]);
+  }, [data, visibleCount, endOffset, yOffset]);
 
   if (!enrichedData.length) return null;
 
@@ -298,9 +341,22 @@ export function VolumeCandleChart({
         : 0;
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.15 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.65 }}>
       {/* Row 1: Chart Mode + Timeframes + Zoom/Pan + % Measure */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 0.75,
+          px: 1,
+          py: 0.5,
+          borderRadius: 1.25,
+          bgcolor: 'rgba(15, 23, 42, 0.55)',
+          border: '1px solid rgba(148, 163, 184, 0.12)',
+        }}
+      >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           <ToggleButtonGroup
             size="small"
@@ -423,7 +479,20 @@ export function VolumeCandleChart({
       </Box>
 
       {/* Row 2: Customizable SMA / EMA & Purple Dot Toggles */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 0.75,
+          px: 1,
+          py: 0.4,
+          borderRadius: 1.25,
+          bgcolor: 'rgba(15, 23, 42, 0.35)',
+          border: '1px solid rgba(148, 163, 184, 0.08)',
+        }}
+      >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexWrap: 'wrap' }}>
           <Typography variant="caption" sx={{ color: '#64748B', fontWeight: 700, mr: 0.3 }}>
             OVERLAYS:
@@ -449,20 +518,22 @@ export function VolumeCandleChart({
             );
           })}
 
-          <Chip
-            clickable
-            size="small"
-            label="● Purple Dots"
-            onClick={() => setShowPurpleDots((v) => !v)}
-            sx={{
-              height: 22,
-              fontSize: '0.7rem',
-              fontWeight: showPurpleDots ? 700 : 500,
-              bgcolor: showPurpleDots ? 'rgba(192, 132, 252, 0.16)' : 'rgba(15,23,42,0.6)',
-              color: showPurpleDots ? '#C084FC' : '#64748B',
-              border: showPurpleDots ? '1px solid rgba(192, 132, 252, 0.5)' : '1px solid rgba(148,163,184,0.16)',
-            }}
-          />
+          <Tooltip title="High-Momentum Day: >= 5% daily gain & >= 5L volume (institutional footprint)">
+            <Chip
+              clickable
+              size="small"
+              label="● Purple Dots"
+              onClick={() => setShowPurpleDots((v) => !v)}
+              sx={{
+                height: 22,
+                fontSize: '0.7rem',
+                fontWeight: showPurpleDots ? 700 : 500,
+                bgcolor: showPurpleDots ? 'rgba(192, 132, 252, 0.16)' : 'rgba(15,23,42,0.6)',
+                color: showPurpleDots ? '#C084FC' : '#64748B',
+                border: showPurpleDots ? '1px solid rgba(192, 132, 252, 0.5)' : '1px solid rgba(148,163,184,0.16)',
+              }}
+            />
+          </Tooltip>
         </Box>
 
         <Typography variant="caption" sx={{ color: '#94A3B8' }}>
@@ -526,7 +597,7 @@ export function VolumeCandleChart({
         }}
         onMouseDown={(e) => {
           if (e.button !== 0 || measureMode) return;
-          dragRef.current = { active: true, startX: e.clientX, startOffset: endOffset };
+          dragRef.current = { active: true, startX: e.clientX, startY: e.clientY, startOffset: endOffset, startYOffset: yOffset };
           setIsDragging(true);
         }}
         onMouseMove={(e) => {
@@ -537,6 +608,13 @@ export function VolumeCandleChart({
           const maxOffset = Math.max(0, data.length - visibleCount);
           const nextOffset = Math.max(0, Math.min(maxOffset, dragRef.current.startOffset + barsDelta));
           setEndOffset(nextOffset);
+
+          if (typeof yMin === 'number' && typeof yMax === 'number' && yMax > yMin) {
+            const dy = e.clientY - dragRef.current.startY;
+            const priceSpan = yMax - yMin;
+            const priceDelta = (dy / Math.max(1, priceHeight - 60)) * priceSpan;
+            setYOffset(dragRef.current.startYOffset + priceDelta);
+          }
         }}
         onMouseUp={() => {
           dragRef.current.active = false;
@@ -599,6 +677,26 @@ export function VolumeCandleChart({
               const pt = state?.activePayload?.[0]?.payload;
               if (pt) {
                 setHoveredCandle(pt);
+                const coord = state?.activeCoordinate;
+                if (coord && Number.isFinite(coord.x) && Number.isFinite(coord.y) && Number.isFinite(yMin) && Number.isFinite(yMax)) {
+                  const plotTop = 34;
+                  const plotBottom = priceHeight - 28;
+                  const plotH = Math.max(1, plotBottom - plotTop);
+                  const ratio = Math.max(0, Math.min(1, (coord.y - plotTop) / plotH));
+                  const price = yMax - ratio * (yMax - yMin);
+                  const dStr = String(pt.date || '');
+                  let dateLabel = dStr;
+                  if (dStr.length >= 10) {
+                    const dt = new Date(dStr.slice(0, 10));
+                    if (Number.isFinite(dt.getTime())) {
+                      const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                      dateLabel = `${days[dt.getDay()]} ${dt.getDate()} ${months[dt.getMonth()]} '${String(dt.getFullYear()).slice(2)}`;
+                      if (dStr.length > 10) dateLabel += ` ${dStr.slice(11, 16)}`;
+                    }
+                  }
+                  setCrosshair({ x: coord.x, y: coord.y, dateLabel, price });
+                }
                 if (measureMode && measureDragEdgeRef.current !== null && measurePoints.length === 2) {
                   const idx = data.findIndex((item) => item.date === pt.date);
                   if (idx !== -1) {
@@ -624,7 +722,10 @@ export function VolumeCandleChart({
             onMouseUp={() => {
               measureDragEdgeRef.current = null;
             }}
-            onMouseLeave={() => setHoveredCandle(null)}
+            onMouseLeave={() => {
+              setHoveredCandle(null);
+              setCrosshair(null);
+            }}
             margin={{ top: 34, right: 12, left: 4, bottom: 0 }}
           >
             <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
@@ -657,7 +758,7 @@ export function VolumeCandleChart({
               content={() => null}
               cursor={{ stroke: 'rgba(148, 163, 184, 0.45)', strokeDasharray: '3 3' }}
             />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
+            <Legend wrapperStyle={{ fontSize: 11, paddingTop: 2 }} />
 
             {measurement && (
               <ReferenceArea
@@ -687,7 +788,7 @@ export function VolumeCandleChart({
             ))}
 
             {chartStyle === 'line' ? (
-              <Line type="monotone" dataKey="close" name="Close" stroke="#F8FAFC" strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="close" name="Close" stroke="#F8FAFC" strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} />
             ) : (
               <Bar
                 dataKey="hlRange"
@@ -707,11 +808,108 @@ export function VolumeCandleChart({
                 strokeWidth={1.5}
                 strokeDasharray={ma.dash}
                 dot={false}
+                activeDot={false}
+                isAnimationActive={false}
               />
             ))}
           </ComposedChart>
         </ResponsiveContainer>
+
+        {/* Groww-style Crosshair Horizontal Line + Axis Pill Badges */}
+        {crosshair && (
+          <>
+            <Box
+              sx={{
+                position: 'absolute',
+                left: 4,
+                right: 72,
+                top: crosshair.y,
+                borderTop: '1px dashed rgba(148, 163, 184, 0.45)',
+                pointerEvents: 'none',
+                zIndex: 4,
+              }}
+            />
+            <Box
+              sx={{
+                position: 'absolute',
+                right: 6,
+                top: crosshair.y - 10,
+                px: 0.75,
+                py: 0.15,
+                borderRadius: 0.75,
+                bgcolor: '#0F172A',
+                border: '1px solid rgba(148, 163, 184, 0.45)',
+                color: '#F8FAFC',
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                pointerEvents: 'none',
+                zIndex: 6,
+              }}
+            >
+              {crosshair.price.toFixed(2)}
+            </Box>
+            <Box
+              sx={{
+                position: 'absolute',
+                left: Math.max(8, crosshair.x - 46),
+                bottom: 22,
+                px: 0.85,
+                py: 0.2,
+                borderRadius: 0.75,
+                bgcolor: '#0F172A',
+                border: '1px solid rgba(148, 163, 184, 0.45)',
+                color: '#F8FAFC',
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+                zIndex: 6,
+              }}
+            >
+              {crosshair.dateLabel}
+            </Box>
+          </>
+        )}
       </Box>
+
+      {/* Bottom Volume Bars: shown ONLY in standard Candles mode */}
+      {chartStyle === 'candles' && (
+        <Box sx={{ width: '100%', height: volumeHeight }}>
+          <ResponsiveContainer>
+            <ComposedChart data={enrichedData} margin={{ top: 4, right: 12, left: 4, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.08)" />
+              <XAxis dataKey="date" hide />
+              <YAxis
+                tick={{ fill: '#94A3B8', fontSize: 10 }}
+                width={60}
+                orientation="right"
+                tickFormatter={(v) => formatVolume(v)}
+              />
+              <RechartsTooltip
+                formatter={(v) => formatVolume(v)}
+                contentStyle={{
+                  backgroundColor: '#0B1222',
+                  border: '1px solid rgba(0, 194, 255, 0.28)',
+                  borderRadius: 8,
+                  fontSize: 12,
+                }}
+              />
+              {avgVol30 > 0 && (
+                <ReferenceLine y={avgVol30} stroke="#00C2FF" strokeDasharray="3 3" strokeOpacity={0.75} />
+              )}
+              <Bar dataKey="volume" name="Volume" isAnimationActive={false}>
+                {enrichedData.map((entry, idx) => (
+                  <Cell
+                    key={`vol-${idx}`}
+                    fill={entry.isUp ? '#00E5A3' : '#FF4D6D'}
+                    fillOpacity={entry.rvol >= 2 ? 0.92 : 0.6}
+                  />
+                ))}
+              </Bar>
+            </ComposedChart>
+          </ResponsiveContainer>
+        </Box>
+      )}
     </Box>
   );
 }
