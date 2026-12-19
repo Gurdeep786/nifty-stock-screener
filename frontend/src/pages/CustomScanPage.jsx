@@ -64,7 +64,7 @@ import { exportScreenerToExcel } from '../utils/excelExport';
 import { VolumeCandleChart } from '../components/VolumeCandleChart';
 
 const INITIAL_PARAMS = {
-  universe_limit: 150,
+  universe_limit: 2500,
   custom_symbols_text: '',
 
   // 1. Price & Liquidity
@@ -126,7 +126,7 @@ const BUILTIN_PRESET_FALLBACK = {
     id: 'manas_super_performance',
     name: 'Stage-2 Super-Performance (52W / 200 MA)',
     params: {
-      universe_limit: 150,
+      universe_limit: 2500,
       min_price: 30,
       max_dist_52w_high_pct: 25,
       min_pct_above_52w_low: 50,
@@ -484,7 +484,7 @@ export function CustomScanPage() {
   }, [params]);
 
   const buildApiPayload = (forceRefresh = false, p = params) => ({
-    universe_limit: Number(p.universe_limit) || 150,
+    universe_limit: Number(p.universe_limit) || 2500,
     force_refresh: Boolean(forceRefresh),
     min_price: p.use_min_price ? Number(p.min_price) : null,
     max_price: p.use_max_price ? Number(p.max_price) : null,
@@ -522,11 +522,40 @@ export function CustomScanPage() {
   });
 
   const executeScan = async (forceRefresh = false, overrideParams = null) => {
+    const activeParams = overrideParams || params;
     setHasScanned(true);
     setLoading(true);
     setError(null);
     try {
-      const data = await customScanApi.runCustomScan(buildApiPayload(forceRefresh, overrideParams || params));
+      const payload = buildApiPayload(forceRefresh, activeParams);
+      const isLargeUniverse = !payload.custom_symbols?.length && (payload.universe_limit || 0) >= 500;
+
+      if (isLargeUniverse) {
+        const chunkLimits = [60, 200, 500, 1000, 1600, payload.universe_limit].filter(
+          (v, i, arr) => v <= payload.universe_limit && arr.indexOf(v) === i
+        );
+
+        // Chunk 1: Fast initial batch (~10-20+ results immediately)
+        const firstChunk = await customScanApi.runCustomScan({ ...payload, universe_limit: chunkLimits[0] });
+        setScanData(firstChunk);
+        setBuilderOpen(false);
+        setLoading(false);
+
+        // Remaining chunks: progressively stream larger batches into the table
+        (async () => {
+          for (let i = 1; i < chunkLimits.length; i++) {
+            try {
+              const nextData = await customScanApi.runCustomScan({ ...payload, universe_limit: chunkLimits[i] });
+              setScanData(nextData);
+            } catch {
+              break;
+            }
+          }
+        })();
+        return;
+      }
+
+      const data = await customScanApi.runCustomScan(payload);
       setScanData(data);
       setBuilderOpen(false);
     } catch (err) {

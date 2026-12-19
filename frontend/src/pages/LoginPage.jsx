@@ -191,77 +191,176 @@ export const LoginPage = ({ onLoginSuccess }) => {
   return (
     <Box
       sx={{
+        height: { md: '100vh' },
         minHeight: '100vh',
-        background: 'linear-gradient(135deg, #0b1120 0%, #111827 60%, #0f172a 100%)',
+        overflow: { md: 'hidden' },
+        position: 'relative',
+        background: 'linear-gradient(-45deg, #070b14, #0b1324, #091926, #0b1120)',
+        backgroundSize: '300% 300%',
+        animation: 'bgGradientShift 18s ease infinite',
+        '@keyframes bgGradientShift': {
+          '0%': { backgroundPosition: '0% 50%' },
+          '50%': { backgroundPosition: '100% 50%' },
+          '100%': { backgroundPosition: '0% 50%' },
+        },
+        '@keyframes barWave': {
+          '0%, 100%': { transform: 'scaleY(0.45)', opacity: 0.25 },
+          '50%': { transform: 'scaleY(1)', opacity: 0.65 },
+        },
         display: 'flex',
-        alignItems: 'stretch',
-        p: { xs: 2, md: 4 },
+        alignItems: 'center',
+        p: { xs: 1.5, md: 2.5 },
       }}
     >
-      <Grid container spacing={3} sx={{ maxWidth: 1400, mx: 'auto', alignItems: 'stretch' }}>
+      {/* Live Stock Market Candlestick & Pie Chart Background */}
+      <Box
+        sx={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          overflow: 'hidden',
+          zIndex: 0,
+        }}
+      >
+        {/* Slowly rotating Pie/Donut Chart */}
+        <Box
+          sx={{
+            position: 'absolute',
+            top: '8%',
+            right: '6%',
+            width: 240,
+            height: 240,
+            opacity: 0.25,
+            animation: 'spinSlow 36s linear infinite',
+            '@keyframes spinSlow': {
+              '0%': { transform: 'rotate(0deg)' },
+              '100%': { transform: 'rotate(360deg)' },
+            },
+          }}
+        >
+          <svg viewBox="0 0 100 100" width="100%" height="100%">
+            <circle cx="50" cy="50" r="38" fill="none" stroke="#10B981" strokeWidth="10" strokeDasharray="85 160" />
+            <circle cx="50" cy="50" r="38" fill="none" stroke="#38BDF8" strokeWidth="10" strokeDasharray="65 180" strokeDashoffset="-90" />
+            <circle cx="50" cy="50" r="38" fill="none" stroke="#F43F5E" strokeWidth="10" strokeDasharray="45 200" strokeDashoffset="-160" />
+          </svg>
+        </Box>
+
+        {/* Green & Red Candlesticks */}
+        <Box
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'space-around',
+            px: 3,
+            pb: 2,
+            opacity: 0.6,
+          }}
+        >
+          {[
+            { h: 38, bull: true }, { h: 55, bull: true }, { h: 42, bull: false }, { h: 72, bull: true },
+            { h: 50, bull: false }, { h: 85, bull: true }, { h: 64, bull: true }, { h: 90, bull: true },
+            { h: 52, bull: false }, { h: 68, bull: true }, { h: 80, bull: true }, { h: 58, bull: false },
+            { h: 92, bull: true }, { h: 62, bull: false }, { h: 76, bull: true }, { h: 48, bull: false },
+            { h: 84, bull: true }, { h: 66, bull: true },
+          ].map((c, idx) => (
+            <Box
+              key={idx}
+              sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                width: '2.4%',
+                height: `${c.h}%`,
+                transformOrigin: 'bottom',
+                animation: `barWave ${3.8 + (idx % 5) * 0.8}s ease-in-out ${(idx % 4) * 0.35}s infinite`,
+              }}
+            >
+              {/* Upper wick */}
+              <Box sx={{ width: '2px', height: '18%', bgcolor: c.bull ? '#34D399' : '#FB7185' }} />
+              {/* Candle body */}
+              <Box
+                sx={{
+                  width: '100%',
+                  flex: 1,
+                  borderRadius: '3px',
+                  bgcolor: c.bull ? 'rgba(16, 185, 129, 0.75)' : 'rgba(244, 63, 94, 0.75)',
+                  boxShadow: c.bull ? '0 0 14px rgba(16, 185, 129, 0.45)' : '0 0 14px rgba(244, 63, 94, 0.45)',
+                }}
+              />
+              {/* Lower wick */}
+              <Box sx={{ width: '2px', height: '14%', bgcolor: c.bull ? '#34D399' : '#FB7185' }} />
+            </Box>
+          ))}
+        </Box>
+      </Box>
+
+      <Grid container spacing={2.5} sx={{ maxWidth: 1380, mx: 'auto', height: { md: '100%' }, alignItems: 'stretch', position: 'relative', zIndex: 1 }}>
         {/* Left Side: Top 5 Indian Stock Market News */}
-        <Grid item xs={12} md={7} lg={8}>
+        <Grid item xs={12} md={7} lg={8} sx={{ height: { md: '100%' } }}>
           <Paper
             elevation={0}
             sx={{
               height: '100%',
-              p: { xs: 2.5, md: 4 },
+              p: { xs: 2, md: 2.5 },
               borderRadius: 3,
-              bgcolor: 'rgba(17, 24, 39, 0.85)',
+              bgcolor: 'rgba(13, 19, 33, 0.55)',
+              backdropFilter: 'blur(8px)',
               border: '1px solid rgba(255,255,255,0.08)',
               display: 'flex',
               flexDirection: 'column',
             }}
           >
-            <Stack direction="row" alignItems="center" spacing={1.5} mb={1}>
-              <TrendingUpIcon color="primary" fontSize="large" />
+            <Stack direction="row" alignItems="center" spacing={1.25} mb={0.5}>
+              <TrendingUpIcon color="primary" fontSize="medium" />
               <Box>
-                <Typography variant="h5" fontWeight={700} color="text.primary">
+                <Typography variant="h6" fontWeight={700} color="text.primary" lineHeight={1.2}>
                   NIFTY 500 Market Intelligence
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="caption" color="text.secondary">
                   Top 5 Indian Stock Market Headlines
                 </Typography>
               </Box>
             </Stack>
 
-            <Divider sx={{ my: 2, borderColor: 'rgba(255,255,255,0.08)' }} />
+            <Divider sx={{ my: 1.25, borderColor: 'rgba(255,255,255,0.08)' }} />
 
             {newsLoading ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flex: 1 }}>
                 <CircularProgress />
               </Box>
             ) : (
-              <Stack spacing={2} sx={{ flex: 1 }}>
+              <Stack spacing={1.1} sx={{ flex: 1, justifyContent: 'space-between' }}>
                 {news.map((item) => (
                   <Paper
                     key={item.rank}
                     variant="outlined"
                     sx={{
-                      p: 2,
+                      p: 1.25,
                       borderRadius: 2,
-                      bgcolor: 'rgba(30, 41, 59, 0.5)',
+                      bgcolor: 'rgba(30, 41, 59, 0.30)',
                       borderColor: 'rgba(255,255,255,0.07)',
-                      transition: 'border-color 0.2s',
-                      '&:hover': { borderColor: 'primary.main' },
+                      transition: 'border-color 0.2s, transform 0.2s',
+                      '&:hover': { borderColor: 'primary.main', transform: 'translateX(3px)' },
                     }}
                   >
-                    <Stack direction="row" justifyContent="space-between" alignItems="center" mb={0.75}>
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        <NewspaperIcon sx={{ fontSize: 16, color: 'primary.light' }} />
-                        <Chip label={`#${item.rank} • ${item.sector}`} size="small" color="primary" variant="outlined" />
+                    <Stack direction="row" justifyContent="space-between" alignItems="center" mb={0.4}>
+                      <Stack direction="row" spacing={0.75} alignItems="center">
+                        <NewspaperIcon sx={{ fontSize: 14, color: 'primary.light' }} />
+                        <Chip label={`#${item.rank} • ${item.sector}`} size="small" color="primary" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
                       </Stack>
                       <Chip
                         label={item.sentiment}
                         size="small"
                         color={item.sentiment === 'BULLISH' ? 'success' : 'info'}
-                        sx={{ fontWeight: 600 }}
+                        sx={{ fontWeight: 700, height: 20, fontSize: '0.68rem' }}
                       />
                     </Stack>
-                    <Typography variant="subtitle1" fontWeight={600} color="text.primary" gutterBottom>
+                    <Typography variant="body2" fontWeight={600} color="text.primary" sx={{ lineHeight: 1.3, mb: 0.25 }}>
                       {item.title}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.3 }}>
                       {item.summary}
                     </Typography>
                   </Paper>
@@ -272,14 +371,15 @@ export const LoginPage = ({ onLoginSuccess }) => {
         </Grid>
 
         {/* Right Side: Enterprise Login Panel */}
-        <Grid item xs={12} md={5} lg={4}>
+        <Grid item xs={12} md={5} lg={4} sx={{ height: { md: '100%' } }}>
           <Paper
             elevation={6}
             sx={{
               height: '100%',
-              p: { xs: 3, md: 4 },
+              p: { xs: 2.5, md: 3 },
               borderRadius: 3,
-              bgcolor: 'rgba(15, 23, 42, 0.95)',
+              bgcolor: 'rgba(13, 19, 33, 0.65)',
+              backdropFilter: 'blur(8px)',
               border: '1px solid rgba(56, 189, 248, 0.2)',
               display: 'flex',
               flexDirection: 'column',
