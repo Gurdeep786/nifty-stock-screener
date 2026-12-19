@@ -46,3 +46,4 @@ CREATE TABLE IF NOT EXISTS watchlist_items (
     user_id BIGINT REFERENCES app_users(id),
     CONSTRAINT uk_watchlist_category_symbol UNIQUE (category_id, symbol)
 );
+
