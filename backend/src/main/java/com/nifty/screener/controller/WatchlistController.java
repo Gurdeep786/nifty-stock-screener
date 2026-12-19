@@ -50,7 +50,13 @@ public class WatchlistController {
         Map<Long, WatchlistItem> byId = dbItems.stream()
                 .collect(java.util.stream.Collectors.toMap(WatchlistItem::getId, i -> i, (a, b) -> a));
         Map<Long, String> usernamesById = appUserRepository.findAll().stream()
-                .collect(java.util.stream.Collectors.toMap(AppUser::getId, AppUser::getUsername, (a, b) -> a));
+                .collect(java.util.stream.Collectors.toMap(
+                        AppUser::getId,
+                        u -> {
+                            String full = ((u.getFirstName() != null ? u.getFirstName() : "") + " " + (u.getLastName() != null ? u.getLastName() : "")).trim();
+                            return full.isEmpty() ? u.getUsername() : full;
+                        },
+                        (a, b) -> a));
 
         return watchlistService.getEnrichedItems(categoryId).stream()
                 .filter(row -> {

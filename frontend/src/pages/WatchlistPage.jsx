@@ -21,6 +21,8 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import CloseIcon from '@mui/icons-material/Close';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
+import LightModeIcon from '@mui/icons-material/LightMode';
+import DarkModeIcon from '@mui/icons-material/DarkMode';
 import { MaterialReactTable } from 'material-react-table';
 import { customScanApi, watchlistApi } from '../api/client';
 import { getStoredAuth } from '../api/authClient';
@@ -53,6 +55,14 @@ export function WatchlistPage() {
   const [selectedStockMeta, setSelectedStockMeta] = useState(null);
   const [chartInterval, setChartInterval] = useState('1d');
   const [chartFullScreen, setChartFullScreen] = useState(false);
+  const [chartLightMode, setChartLightMode] = useState(() => localStorage.getItem('nifty_chart_light') === 'true');
+  const toggleChartLightMode = () => {
+    setChartLightMode((prev) => {
+      const next = !prev;
+      localStorage.setItem('nifty_chart_light', String(next));
+      return next;
+    });
+  };
 
   const loadCategories = async () => {
     try {
@@ -453,6 +463,20 @@ export function WatchlistPage() {
             )}
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <Tooltip title={chartLightMode ? 'Switch to Midnight Chart' : 'Switch to Groww Light Chart'}>
+              <IconButton
+                size="small"
+                onClick={toggleChartLightMode}
+                sx={{
+                  color: chartLightMode ? '#38BDF8' : '#FBBF24',
+                  bgcolor: 'rgba(255, 255, 255, 0.10)',
+                  border: '1px solid rgba(255, 255, 255, 0.28)',
+                  '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.18)' },
+                }}
+              >
+                {chartLightMode ? <DarkModeIcon fontSize="small" /> : <LightModeIcon fontSize="small" />}
+              </IconButton>
+            </Tooltip>
             <IconButton onClick={() => setChartFullScreen((fs) => !fs)} sx={{ color: '#38BDF8' }}>
               {chartFullScreen ? <FullscreenExitIcon /> : <FullscreenIcon />}
             </IconButton>
@@ -467,7 +491,69 @@ export function WatchlistPage() {
             </IconButton>
           </Box>
         </DialogTitle>
-        <DialogContent>
+        <DialogContent
+          sx={
+            chartLightMode
+              ? {
+                  bgcolor: '#FFFFFF',
+                  color: '#111827',
+                  '& .MuiTypography-root': { color: '#111827' },
+                  '& .MuiButton-root': {
+                    color: '#111827',
+                    borderColor: '#E2E8F0',
+                    bgcolor: '#F8FAFC',
+                    '&:hover': { bgcolor: '#F1F5F9', borderColor: '#CBD5E1' },
+                  },
+                  '& .MuiChip-root': { fontWeight: 600 },
+                  '& .MuiChip-root[data-active="false"]': {
+                    bgcolor: '#FFFFFF !important',
+                    color: '#111827 !important',
+                    borderColor: '#CBD5E1 !important',
+                  },
+                  '& .MuiChip-root[data-active="true"]': {
+                    bgcolor: '#00B386 !important',
+                    color: '#FFFFFF !important',
+                    borderColor: '#00B386 !important',
+                  },
+                  '& .MuiToggleButtonGroup-root': { bgcolor: '#F1F5F9', borderColor: '#CBD5E1' },
+                  '& .MuiToggleButton-root': {
+                    color: '#1E293B !important',
+                    borderColor: '#CBD5E1 !important',
+                    fontWeight: 600,
+                    '&.Mui-selected': { bgcolor: '#00B386 !important', color: '#FFFFFF !important' },
+                  },
+                  '& .MuiIconButton-root': { color: '#1E293B' },
+                  '& .MuiIconButton-root.Mui-disabled': { color: '#94A3B8', bgcolor: 'transparent' },
+                  '& [data-measure-banner="true"]': {
+                    bgcolor: '#ECFDF5 !important',
+                    borderColor: '#00B386 !important',
+                    color: '#065F46 !important',
+                  },
+                  '& svg': {
+                    backgroundColor: '#FFFFFF',
+                    borderRadius: '8px',
+                    boxShadow: '0 4px 20px rgba(15, 23, 42, 0.05)',
+                  },
+                  '& svg text': { fill: '#334155' },
+                  '& svg line[stroke*="rgba(255"]': { stroke: '#E2E8F0' },
+                  '& svg rect[fill="#00E5A3"], & svg rect[fill="#10B981"], & svg rect[fill="#34D399"]': {
+                    fill: '#089981',
+                    transformBox: 'fill-box',
+                    transformOrigin: 'center',
+                    transform: 'scaleX(1.35)',
+                  },
+                  '& svg line[stroke="#00E5A3"], & svg line[stroke="#10B981"], & svg line[stroke="#34D399"]': { stroke: '#089981' },
+                  '& svg rect[fill="#FF4D6D"], & svg rect[fill="#F43F5E"], & svg rect[fill="#EF4444"]': {
+                    fill: '#E04F33',
+                    transformBox: 'fill-box',
+                    transformOrigin: 'center',
+                    transform: 'scaleX(1.35)',
+                  },
+                  '& svg line[stroke="#FF4D6D"], & svg line[stroke="#F43F5E"], & svg line[stroke="#EF4444"]': { stroke: '#E04F33' },
+                }
+              : undefined
+          }
+        >
           {chartLoading ? (
             <Box sx={{ py: 8, textAlign: 'center' }}>
               <CircularProgress size={30} sx={{ color: '#38BDF8' }} />

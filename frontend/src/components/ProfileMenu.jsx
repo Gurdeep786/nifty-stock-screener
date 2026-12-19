@@ -58,6 +58,7 @@ export const ProfileMenu = ({ user, onLogout }) => {
 
   if (!user) return null;
 
+  const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username;
   const initials = `${user.firstName?.[0] || ''}${user.lastName?.[0] || user.username?.[0] || 'U'}`.toUpperCase();
 
   return (
@@ -76,7 +77,7 @@ export const ProfileMenu = ({ user, onLogout }) => {
         >
           <Avatar sx={{ width: 26, height: 26, fontSize: 12, bgcolor: 'primary.main' }}>{initials}</Avatar>
           <Typography variant="caption" fontWeight={700} color="text.primary" sx={{ display: { xs: 'none', sm: 'block' } }}>
-            {user.username}
+            {fullName}
           </Typography>
         </IconButton>
       </Box>
@@ -99,7 +100,7 @@ export const ProfileMenu = ({ user, onLogout }) => {
       >
         <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
           <Typography variant="subtitle1" fontWeight={700}>
-            {user.username}
+            {fullName}
           </Typography>
         </Stack>
 

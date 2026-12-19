@@ -504,6 +504,7 @@ export function VolumeCandleChart({
                 key={ma.key}
                 clickable
                 size="small"
+                data-active={active ? 'true' : 'false'}
                 label={ma.label}
                 onClick={() => toggleMA(ma.key)}
                 sx={{
@@ -522,6 +523,7 @@ export function VolumeCandleChart({
             <Chip
               clickable
               size="small"
+              data-active={showPurpleDots ? 'true' : 'false'}
               label="● Purple Dots"
               onClick={() => setShowPurpleDots((v) => !v)}
               sx={{
@@ -544,6 +546,7 @@ export function VolumeCandleChart({
       {/* 2-Point Percentage Measurement Result Strip */}
       {measureMode && (
         <Box
+          data-measure-banner="true"
           sx={{
             px: 1.5,
             py: 0.7,
@@ -591,9 +594,23 @@ export function VolumeCandleChart({
 
       {/* Price + Moving Averages + Volume Candlestick Chart (Single Screen, No Bottom Volume Bars) */}
       <Box
-        onWheel={(e) => {
-          if (e.deltaY < 0) handleZoomIn();
-          else if (e.deltaY > 0) handleZoomOut();
+        ref={(el) => {
+          if (el && !el.__wheelBound) {
+            el.__wheelBound = true;
+            el.addEventListener(
+              'wheel',
+              (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const now = Date.now();
+                if (el.__lastZoomTs && now - el.__lastZoomTs < 90) return;
+                el.__lastZoomTs = now;
+                if (e.deltaY < 0) handleZoomIn();
+                else if (e.deltaY > 0) handleZoomOut();
+              },
+              { passive: false }
+            );
+          }
         }}
         onMouseDown={(e) => {
           if (e.button !== 0 || measureMode) return;

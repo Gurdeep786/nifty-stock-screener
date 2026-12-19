@@ -44,6 +44,8 @@ import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
+import LightModeIcon from '@mui/icons-material/LightMode';
+import DarkModeIcon from '@mui/icons-material/DarkMode';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import BookmarkAddIcon from '@mui/icons-material/BookmarkAdd';
@@ -288,6 +290,14 @@ export function CustomScanPage() {
   // Quick Chart Modal
   const [chartSymbol, setChartSymbol] = useState(null);
   const [chartFullScreen, setChartFullScreen] = useState(false);
+  const [chartLightMode, setChartLightMode] = useState(() => localStorage.getItem('nifty_chart_light') === 'true');
+  const toggleChartLightMode = () => {
+    setChartLightMode((prev) => {
+      const next = !prev;
+      localStorage.setItem('nifty_chart_light', String(next));
+      return next;
+    });
+  };
   const [wlAnchor, setWlAnchor] = useState(null);
   const [wlCategories, setWlCategories] = useState([]);
   const [wlAddingCat, setWlAddingCat] = useState(false);
@@ -382,7 +392,7 @@ export function CustomScanPage() {
     const p = preset.params || {};
     const nextParams = {
       ...params,
-      universe_limit: p.universe_limit || params.universe_limit,
+      universe_limit: params.universe_limit || 2500,
       use_min_price: p.min_price !== null && p.min_price !== undefined,
       min_price: p.min_price ?? 30,
       use_max_price: p.max_price !== null && p.max_price !== undefined,
@@ -1924,6 +1934,20 @@ export function CustomScanPage() {
             )}
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            <Tooltip title={chartLightMode ? 'Switch to Midnight Chart' : 'Switch to Cream & Grey Chart'}>
+              <IconButton
+                size="small"
+                onClick={toggleChartLightMode}
+                sx={{
+                  color: chartLightMode ? '#38BDF8' : '#FBBF24',
+                  bgcolor: 'rgba(255, 255, 255, 0.10)',
+                  border: '1px solid rgba(255, 255, 255, 0.28)',
+                  '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.18)' },
+                }}
+              >
+                {chartLightMode ? <DarkModeIcon fontSize="small" /> : <LightModeIcon fontSize="small" />}
+              </IconButton>
+            </Tooltip>
             <Button
               size="small"
               variant="outlined"
@@ -1957,7 +1981,80 @@ export function CustomScanPage() {
             </IconButton>
           </Box>
         </DialogTitle>
-        <DialogContent>
+        <DialogContent
+          sx={
+            chartLightMode
+              ? {
+                  bgcolor: '#FFFFFF',
+                  color: '#111827',
+                  '& .MuiTypography-root': { color: '#111827' },
+                  '& .MuiPaper-root, & .MuiBox-root': {
+                    transition: 'all 0.2s ease',
+                  },
+                  '& .MuiButton-root': {
+                    color: '#111827',
+                    borderColor: '#E2E8F0',
+                    bgcolor: '#F8FAFC',
+                    '&:hover': { bgcolor: '#F1F5F9', borderColor: '#CBD5E1' },
+                  },
+                  '& .MuiChip-root': {
+                    fontWeight: 600,
+                  },
+                  '& .MuiChip-root[data-active="false"]': {
+                    bgcolor: '#FFFFFF !important',
+                    color: '#111827 !important',
+                    borderColor: '#CBD5E1 !important',
+                  },
+                  '& .MuiChip-root[data-active="true"]': {
+                    bgcolor: '#00B386 !important',
+                    color: '#FFFFFF !important',
+                    borderColor: '#00B386 !important',
+                  },
+                  '& .MuiToggleButtonGroup-root': {
+                    bgcolor: '#F1F5F9',
+                    borderColor: '#CBD5E1',
+                  },
+                  '& .MuiToggleButton-root': {
+                    color: '#1E293B !important',
+                    borderColor: '#CBD5E1 !important',
+                    fontWeight: 600,
+                    '&.Mui-selected': {
+                      bgcolor: '#00B386 !important',
+                      color: '#FFFFFF !important',
+                    },
+                  },
+                  '& .MuiIconButton-root': { color: '#1E293B' },
+                  '& .MuiIconButton-root.Mui-disabled': { color: '#94A3B8', bgcolor: 'transparent' },
+                  '& [data-measure-banner="true"]': {
+                    bgcolor: '#ECFDF5 !important',
+                    borderColor: '#00B386 !important',
+                    color: '#065F46 !important',
+                  },
+                  '& svg': {
+                    backgroundColor: '#FFFFFF',
+                    borderRadius: '8px',
+                    boxShadow: '0 4px 20px rgba(15, 23, 42, 0.05)',
+                  },
+                  '& svg text': { fill: '#334155' },
+                  '& svg line[stroke*="rgba(255"]': { stroke: '#E2E8F0' },
+                  '& svg rect[fill="#00E5A3"], & svg rect[fill="#10B981"], & svg rect[fill="#34D399"]': {
+                    fill: '#089981',
+                    transformBox: 'fill-box',
+                    transformOrigin: 'center',
+                    transform: 'scaleX(1.35)',
+                  },
+                  '& svg line[stroke="#00E5A3"], & svg line[stroke="#10B981"], & svg line[stroke="#34D399"]': { stroke: '#089981' },
+                  '& svg rect[fill="#FF4D6D"], & svg rect[fill="#F43F5E"], & svg rect[fill="#EF4444"]': {
+                    fill: '#E04F33',
+                    transformBox: 'fill-box',
+                    transformOrigin: 'center',
+                    transform: 'scaleX(1.35)',
+                  },
+                  '& svg line[stroke="#FF4D6D"], & svg line[stroke="#F43F5E"], & svg line[stroke="#EF4444"]': { stroke: '#E04F33' },
+                }
+              : undefined
+          }
+        >
           {/* Watchlist Category Popover */}
           <Popover
             open={Boolean(wlAnchor)}
