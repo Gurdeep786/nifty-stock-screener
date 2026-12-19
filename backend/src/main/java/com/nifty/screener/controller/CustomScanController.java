@@ -1,6 +1,7 @@
 package com.nifty.screener.controller;
 
 import com.nifty.screener.dto.CustomScanDto.*;
+import com.nifty.screener.repository.StockRepository;
 import com.nifty.screener.service.CustomScanService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +16,12 @@ import java.util.Map;
 public class CustomScanController {
 
     private final CustomScanService customScanService;
+    private final StockRepository stockRepository;
+
+    @GetMapping("/search")
+    public List<Map<String, String>> searchStocks(@RequestParam(defaultValue = "") String q) {
+        return customScanService.searchUniverse(q);
+    }
 
     @GetMapping("/presets")
     public Map<String, Object> getPresets() {

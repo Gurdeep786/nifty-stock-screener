@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import {
   AppBar, Toolbar, Typography, Box, Button, Menu, MenuItem,
   ListItemIcon, ListItemText,
-  Chip
+  Chip, Autocomplete, TextField, InputAdornment
 } from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
+import { customScanApi } from '../api/client';
 import ShowChartIcon from '@mui/icons-material/ShowChart';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import BookmarkIcon from '@mui/icons-material/Bookmark';
@@ -24,7 +26,24 @@ export const Navbar = ({
   onTabChange,
   user,
   onLogout,
+  onSelectGlobalStock,
 }) => {
+  const [searchOptions, setSearchOptions] = useState([]);
+  const [searchInput, setSearchInput] = useState('');
+
+  React.useEffect(() => {
+    const q = searchInput.trim();
+    if (!q) {
+      setSearchOptions([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      customScanApi.searchStocks(q)
+        .then((res) => setSearchOptions(Array.isArray(res) ? res.slice(0, 10) : []))
+        .catch(() => setSearchOptions([]));
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
   // Dropdown menu anchors
   const [techAnchor, setTechAnchor] = useState(null);
   const [fundAnchor, setFundAnchor] = useState(null);
@@ -116,6 +135,51 @@ export const Navbar = ({
 
         {/* Central Submenu Navigation Bar */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+          <Autocomplete
+            size="small"
+            options={searchOptions}
+            filterOptions={(x) => x}
+            inputValue={searchInput}
+            onInputChange={(_, val) => setSearchInput(val)}
+            onChange={(_, val) => {
+              if (val?.symbol) {
+                onSelectGlobalStock?.(val);
+                setSearchInput('');
+                setSearchOptions([]);
+              }
+            }}
+            getOptionLabel={(opt) => (typeof opt === 'string' ? opt : `${opt.symbol} — ${opt.companyName}`)}
+            sx={{ width: 220, mr: 0.75 }}
+            renderOption={(props, opt) => (
+              <li {...props} key={opt.symbol}>
+                <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                  <Typography variant="body2" fontWeight={700}>{opt.symbol}</Typography>
+                  <Typography variant="caption" color="text.secondary" noWrap>{opt.companyName}</Typography>
+                </Box>
+              </li>
+            )}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                placeholder="Search Stock"
+                InputProps={{
+                  ...params.InputProps,
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                    </InputAdornment>
+                  ),
+                }}
+                sx={{
+                  '& .MuiOutlinedInput-root': {
+                    height: 34,
+                    fontSize: '0.82rem',
+                    borderRadius: 2,
+                  },
+                }}
+              />
+            )}
+          />
           {/* Standalone Custom Swing Scan Screen */}
           <Button
             onClick={() => onTabChange(14)}

@@ -227,6 +227,32 @@ public class CustomScanService {
         log.info("Dynamic NSE universe loaded: {} symbols", dynamicNseUniverse.size());
     }
 
+    public List<Map<String, String>> searchUniverse(String q) {
+        String query = q == null ? "" : q.trim().toLowerCase();
+        if (query.isEmpty()) {
+            return List.of();
+        }
+        var list = dynamicNseUniverse;
+        if (list == null || list.isEmpty()) return List.of();
+
+        return list.values().parallelStream()
+                .filter(s -> (s.symbol() != null && s.symbol().toLowerCase().contains(query))
+                        || (s.name() != null && s.name().toLowerCase().contains(query)))
+                .sorted((a, b) -> {
+                    boolean aStarts = a.symbol() != null && a.symbol().toLowerCase().startsWith(query);
+                    boolean bStarts = b.symbol() != null && b.symbol().toLowerCase().startsWith(query);
+                    if (aStarts != bStarts) return aStarts ? -1 : 1;
+                    return String.valueOf(a.symbol()).compareToIgnoreCase(String.valueOf(b.symbol()));
+                })
+                .limit(10)
+                .<Map<String, String>>map(s -> Map.of(
+                        "symbol", s.symbol() != null ? s.symbol() : "",
+                        "companyName", s.name() != null ? s.name() : "",
+                        "sector", s.sector() != null ? s.sector() : ""
+                ))
+                .toList();
+    }
+
     private List<StockMeta> resolveUniverse(int limit, List<String> customSymbols) {
         ensureNseUniverseLoaded();
         Map<String, StockMeta> ordered = new LinkedHashMap<>();

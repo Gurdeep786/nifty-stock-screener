@@ -116,6 +116,11 @@ export const customScanApi = {
     );
     return res.data;
   },
+
+  searchStocks: async (q) => {
+    const res = await api.get(`/scan/search?q=${encodeURIComponent(q)}`, { timeout: 10000 });
+    return res.data;
+  },
 };
 
 export const watchlistApi = {
