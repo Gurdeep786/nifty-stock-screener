@@ -28,12 +28,31 @@ import { QuadFactorResearchPage } from './ownership/pages/QuadFactorResearchPage
 import { WatchlistPage } from './pages/WatchlistPage';
 
 import { discoveryApi } from './api/client';
+import { LoginPage } from './pages/LoginPage';
+import {
+  getStoredAuth,
+  clearAuth,
+  installGlobalSecurityInterceptors,
+} from './api/authClient';
 
 export const App = () => {
+  const [auth, setAuth] = useState(() => getStoredAuth());
   const [currentTab, setCurrentTab] = useState(0);
   const [selectedStock, setSelectedStock] = useState('RELIANCE');
   const [candidates, setCandidates] = useState([]);
   const [notification, setNotification] = useState(null);
+
+  useEffect(() => {
+    installGlobalSecurityInterceptors(() => {
+      setAuth(null);
+      setNotification('Session expired. Please login again.');
+    });
+  }, []);
+
+  const handleLogout = () => {
+    clearAuth();
+    setAuth(null);
+  };
 
   const loadCandidates = async () => {
     try {
@@ -81,10 +100,15 @@ export const App = () => {
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <GlobalTopLoader />
+      {!auth?.accessToken ? (
+        <LoginPage onLoginSuccess={(data) => setAuth(data)} />
+      ) : (
       <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
         <Navbar
           currentTab={currentTab}
           onTabChange={setCurrentTab}
+          user={auth.user}
+          onLogout={handleLogout}
         />
 
         <Box sx={{ flex: 1 }}>
@@ -202,6 +226,7 @@ export const App = () => {
           message={notification}
         />
       </Box>
+      )}
     </ThemeProvider>
   );
 };

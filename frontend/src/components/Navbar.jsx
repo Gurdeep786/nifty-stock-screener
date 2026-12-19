@@ -17,10 +17,13 @@ import HubIcon from '@mui/icons-material/Hub';
 import SettingsIcon from '@mui/icons-material/Settings';
 import AssessmentIcon from '@mui/icons-material/Assessment';
 import GridViewIcon from '@mui/icons-material/GridView';
+import { ProfileMenu } from './ProfileMenu';
 
 export const Navbar = ({
   currentTab,
   onTabChange,
+  user,
+  onLogout,
 }) => {
   // Dropdown menu anchors
   const [techAnchor, setTechAnchor] = useState(null);
@@ -312,6 +315,7 @@ export const Navbar = ({
             Settings
           </Button>
         </Box>
+        <ProfileMenu user={user} onLogout={onLogout} />
       </Toolbar>
     </AppBar>
   );
