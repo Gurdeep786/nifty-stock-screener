@@ -23,6 +23,7 @@ import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
 import { MaterialReactTable } from 'material-react-table';
 import { customScanApi, watchlistApi } from '../api/client';
+import { getStoredAuth } from '../api/authClient';
 import { VolumeCandleChart } from '../components/VolumeCandleChart';
 
 const formatVolume = (v) => {
@@ -134,6 +135,8 @@ export function WatchlistPage() {
     await fetchChartCandles(row.symbol, '1d');
   };
 
+  const isAdmin = getStoredAuth()?.user?.role === 'ADMIN';
+
   const columns = useMemo(
     () => [
       {
@@ -215,24 +218,9 @@ export function WatchlistPage() {
         },
       },
       {
-        accessorKey: 'close',
-        header: 'Close / Turnover',
-        size: 125,
-        Cell: ({ row }) => (
-          <Box>
-            <Typography variant="body2" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
-              {row.original.close != null ? `₹${row.original.close}` : '—'}
-            </Typography>
-            <Typography variant="caption" sx={{ color: '#94A3B8' }}>
-              {row.original.turnover_cr != null ? `${row.original.turnover_cr} Cr` : ''}
-            </Typography>
-          </Box>
-        ),
-      },
-      {
         accessorKey: 'day_change_pct',
         header: '1D %',
-        size: 85,
+        size: 75,
         Cell: ({ cell }) => {
           const v = Number(cell.getValue() || 0);
           const up = v >= 0;
@@ -252,9 +240,50 @@ export function WatchlistPage() {
         },
       },
       {
+        accessorKey: 'perf_1m_pct',
+        header: '1M %',
+        size: 72,
+        Cell: ({ row }) => {
+          const val = row.original.perf_1m_pct ?? row.original.ret_1m;
+          return (
+            <Typography variant="caption" sx={{ fontWeight: 700, color: (val || 0) >= 0 ? '#34D399' : '#FB7185' }}>
+              {val != null ? `${val >= 0 ? '+' : ''}${val}%` : '—'}
+            </Typography>
+          );
+        },
+      },
+      {
+        accessorKey: 'perf_3m_pct',
+        header: '3M %',
+        size: 72,
+        Cell: ({ row }) => {
+          const val = row.original.perf_3m_pct ?? row.original.ret_3m;
+          return (
+            <Typography variant="caption" sx={{ fontWeight: 700, color: '#38BDF8' }}>
+              {val != null ? `${val >= 0 ? '+' : ''}${val}%` : '—'}
+            </Typography>
+          );
+        },
+      },
+      {
+        accessorKey: 'rally_4m_pct',
+        header: '4M Rally / PB',
+        size: 98,
+        Cell: ({ row }) => (
+          <Box>
+            <Typography variant="body2" sx={{ fontWeight: 700, color: '#38BDF8' }}>
+              {row.original.rally_4m_pct != null ? `+${row.original.rally_4m_pct}%` : '—'}
+            </Typography>
+            <Typography variant="caption" sx={{ color: '#94A3B8' }}>
+              PB {row.original.pullback_from_high_pct ?? '—'}%
+            </Typography>
+          </Box>
+        ),
+      },
+      {
         accessorKey: 'rvol',
         header: 'Volume / RVOL',
-        size: 130,
+        size: 115,
         Cell: ({ row }) => (
           <Box>
             <Typography variant="body2" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
@@ -267,33 +296,11 @@ export function WatchlistPage() {
         ),
       },
       {
-        accessorKey: 'ret_1m',
-        header: '1M / 3M Return',
-        size: 125,
-        Cell: ({ row }) => (
-          <Box>
-            <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: (row.original.ret_1m || 0) >= 0 ? '#34D399' : '#FB7185' }}>
-              1M: {row.original.ret_1m != null ? `${row.original.ret_1m >= 0 ? '+' : ''}${row.original.ret_1m}%` : '—'}
-            </Typography>
-            <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: '#38BDF8' }}>
-              3M: {row.original.ret_3m != null ? `${row.original.ret_3m >= 0 ? '+' : ''}${row.original.ret_3m}%` : '—'}
-            </Typography>
-          </Box>
-        ),
-      },
-      {
-        accessorKey: 'rally_4m_pct',
-        header: '4M Rally / PB',
-        size: 115,
-        Cell: ({ row }) => (
-          <Box>
-            <Typography variant="body2" sx={{ fontWeight: 700, color: '#38BDF8' }}>
-              {row.original.rally_4m_pct != null ? `+${row.original.rally_4m_pct}%` : '—'}
-            </Typography>
-            <Typography variant="caption" sx={{ color: '#94A3B8' }}>
-              PB {row.original.pullback_from_high_pct ?? '—'}%
-            </Typography>
-          </Box>
+        accessorKey: 'added_by_username',
+        header: 'Added By',
+        size: 110,
+        Cell: ({ cell }) => (
+          <Chip size="small" label={cell.getValue() || '—'} variant="outlined" color="primary" sx={{ height: 22, fontSize: '0.72rem' }} />
         ),
       },
       {

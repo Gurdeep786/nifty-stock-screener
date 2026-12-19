@@ -1,5 +1,139 @@
 import { createTheme } from '@mui/material/styles';
 
+const PALETTES = {
+  current: {
+    mode: 'dark',
+    background: { default: '#060913', paper: '#0C1222' },
+    primary: { main: '#00E5A3', light: '#52F7C7', dark: '#00B884', contrastText: '#04120D' },
+    secondary: { main: '#00C2FF', light: '#5CE1FF', dark: '#0095CC', contrastText: '#03131A' },
+    error: { main: '#FF4D6D' },
+    warning: { main: '#FFB020' },
+    info: { main: '#38BDF8' },
+    text: { primary: '#F1F5F9', secondary: '#94A3B8' },
+    divider: 'rgba(0, 194, 255, 0.12)',
+  },
+  creamy: {
+    mode: 'light',
+    background: { default: '#FAF7F2', paper: '#FFFFFF' },
+    primary: { main: '#0F766E', light: '#14B8A6', dark: '#115E59', contrastText: '#FFFFFF' },
+    secondary: { main: '#0284C7', light: '#38BDF8', dark: '#0369A1', contrastText: '#FFFFFF' },
+    error: { main: '#DC2626' },
+    warning: { main: '#D97706' },
+    info: { main: '#0284C7' },
+    text: { primary: '#1E293B', secondary: '#475569' },
+    divider: 'rgba(15, 23, 42, 0.10)',
+  },
+  dark: {
+    mode: 'dark',
+    background: { default: '#000000', paper: '#111114' },
+    primary: { main: '#22C55E', light: '#4ADE80', dark: '#16A34A', contrastText: '#052E16' },
+    secondary: { main: '#38BDF8', light: '#7DD3FC', dark: '#0284C7', contrastText: '#082F49' },
+    error: { main: '#EF4444' },
+    warning: { main: '#F59E0B' },
+    info: { main: '#38BDF8' },
+    text: { primary: '#F4F4F5', secondary: '#A1A1AA' },
+    divider: 'rgba(255, 255, 255, 0.10)',
+  },
+};
+
+export function getAppTheme(mode = 'current') {
+  if (mode === 'current') {
+    return theme;
+  }
+
+  const palette = PALETTES[mode] || PALETTES.current;
+  const isCreamy = mode === 'creamy';
+
+  const surfaceBg = isCreamy ? '#FFFFFF' : '#18181B';
+  const elevatedBg = isCreamy ? '#FDFBF7' : '#1F1F23';
+  const borderCol = isCreamy ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.10)';
+  const shadow = isCreamy
+    ? '0 4px 20px rgba(15, 23, 42, 0.06)'
+    : '0 8px 24px rgba(0, 0, 0, 0.5)';
+
+  return createTheme({
+    ...theme,
+    palette,
+    components: {
+      MuiAppBar: {
+        styleOverrides: {
+          root: {
+            backgroundColor: surfaceBg,
+            color: palette.text.primary,
+            borderBottom: `1px solid ${borderCol}`,
+            boxShadow: shadow,
+            backgroundImage: 'none',
+          },
+        },
+      },
+      MuiPaper: {
+        styleOverrides: {
+          root: {
+            backgroundColor: surfaceBg,
+            color: palette.text.primary,
+            border: `1px solid ${borderCol}`,
+            boxShadow: shadow,
+            backgroundImage: 'none',
+          },
+        },
+      },
+      MuiCard: {
+        styleOverrides: {
+          root: {
+            backgroundColor: surfaceBg,
+            color: palette.text.primary,
+            border: `1px solid ${borderCol}`,
+            boxShadow: shadow,
+            backgroundImage: 'none',
+          },
+        },
+      },
+      MuiDialog: {
+        styleOverrides: {
+          paper: {
+            backgroundColor: surfaceBg,
+            color: palette.text.primary,
+            border: `1px solid ${borderCol}`,
+            backgroundImage: 'none',
+          },
+        },
+      },
+      MuiMenu: {
+        styleOverrides: {
+          paper: {
+            backgroundColor: surfaceBg,
+            color: palette.text.primary,
+            border: `1px solid ${borderCol}`,
+            boxShadow: shadow,
+            backgroundImage: 'none',
+          },
+        },
+      },
+      MuiOutlinedInput: {
+        styleOverrides: {
+          root: {
+            backgroundColor: elevatedBg,
+            '& fieldset': { borderColor: borderCol },
+          },
+        },
+      },
+      MuiTableCell: {
+        styleOverrides: {
+          root: {
+            borderBottom: `1px solid ${borderCol}`,
+            color: palette.text.primary,
+          },
+          head: {
+            backgroundColor: elevatedBg,
+            color: palette.text.secondary,
+            fontWeight: 700,
+          },
+        },
+      },
+    },
+  });
+}
+
 export const theme = createTheme({
   palette: {
     mode: 'dark',

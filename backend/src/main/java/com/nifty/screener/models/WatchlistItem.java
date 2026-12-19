@@ -29,6 +29,9 @@ public class WatchlistItem {
     @Column(name = "added_date", nullable = false)
     private LocalDate addedDate = LocalDate.now();
 
+    @Column(name = "user_id")
+    private Long userId;
+
     public WatchlistItem() {}
 
     public WatchlistItem(Long categoryId, String symbol, String companyName, String sector) {
@@ -51,5 +54,7 @@ public class WatchlistItem {
     public void setSector(String sector) { this.sector = sector; }
     public LocalDate getAddedDate() { return addedDate; }
     public void setAddedDate(LocalDate addedDate) { this.addedDate = addedDate; }
+    public Long getUserId() { return userId; }
+    public void setUserId(Long userId) { this.userId = userId; }
 }
 

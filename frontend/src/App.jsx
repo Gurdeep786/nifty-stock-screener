@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ThemeProvider, CssBaseline, Box, Alert, Snackbar } from '@mui/material';
-import { theme } from './theme';
+import { getAppTheme } from './theme';
 import { Navbar } from './components/Navbar';
-import { OverviewPage } from './pages/OverviewPage';
 import { ScreenerPage } from './pages/ScreenerPage';
 import { StockDetailPage } from './pages/StockDetailPage';
 import { VolumeLiquidityPage } from './pages/VolumeLiquidityPage';
@@ -37,7 +36,14 @@ import {
 
 export const App = () => {
   const [auth, setAuth] = useState(() => getStoredAuth());
-  const [currentTab, setCurrentTab] = useState(0);
+  const [themeMode, setThemeMode] = useState(() => localStorage.getItem('nifty_screener_theme') || 'current');
+  const activeTheme = useMemo(() => getAppTheme(themeMode), [themeMode]);
+
+  const handleChangeTheme = (mode) => {
+    setThemeMode(mode);
+    localStorage.setItem('nifty_screener_theme', mode);
+  };
+  const [currentTab, setCurrentTab] = useState(8);
   const [selectedStock, setSelectedStock] = useState('RELIANCE');
   const [candidates, setCandidates] = useState([]);
   const [notification, setNotification] = useState(null);
@@ -97,7 +103,7 @@ export const App = () => {
   };
 
   return (
-    <ThemeProvider theme={theme}>
+    <ThemeProvider theme={activeTheme}>
       <CssBaseline />
       <GlobalTopLoader />
       {!auth?.accessToken ? (
@@ -113,7 +119,7 @@ export const App = () => {
 
         <Box sx={{ flex: 1 }}>
           {/* Tab 0: Technical Overview */}
-          {currentTab === 0 && (
+          {false && currentTab === 0 && (
             <OverviewPage
               candidates={candidates}
               onNavigateToScreener={() => setCurrentTab(1)}
@@ -210,7 +216,7 @@ export const App = () => {
 
           {/* Tab 13: Strategy Settings */}
           {currentTab === 13 && (
-            <StrategyConfigPage />
+            <StrategyConfigPage themeMode={themeMode} onChangeTheme={handleChangeTheme} />
           )}
 
           {/* Tab 14: Custom Swing Scanner */}

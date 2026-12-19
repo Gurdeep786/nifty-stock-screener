@@ -101,7 +101,6 @@ export const ProfileMenu = ({ user, onLogout }) => {
           <Typography variant="subtitle1" fontWeight={700}>
             {user.username}
           </Typography>
-          <Chip label={user.role} size="small" color={user.role === 'ADMIN' ? 'warning' : 'primary'} />
         </Stack>
 
         <Divider sx={{ my: 1, borderColor: 'rgba(255,255,255,0.08)' }} />

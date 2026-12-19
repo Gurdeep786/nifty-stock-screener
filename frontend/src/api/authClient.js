@@ -40,13 +40,10 @@ function addRefreshSubscriber(cb) {
   refreshSubscribers.push(cb);
 }
 
-// Attach JWT & CRC32 globally to all axios instances
-let interceptorsInstalled = false;
-export function installGlobalSecurityInterceptors(onSessionExpired) {
-  if (interceptorsInstalled) return;
-  interceptorsInstalled = true;
+let sessionExpiredCallback = null;
 
-  const attachRequest = (config) => {
+function attachSecurityToInstance(instance) {
+  instance.interceptors.request.use((config) => {
     const stored = getStoredAuth();
     if (stored?.accessToken && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${stored.accessToken}`;
@@ -57,20 +54,17 @@ export function installGlobalSecurityInterceptors(onSessionExpired) {
       config.headers['X-CRC32'] = computeCrc32Hex(payload);
     }
     return config;
-  };
+  });
 
-  axios.interceptors.request.use(attachRequest);
-  authAxios.interceptors.request.use(attachRequest);
-
-  axios.interceptors.response.use(
+  instance.interceptors.response.use(
     (res) => res,
     async (error) => {
       const originalRequest = error.config;
-      if (error.response?.status === 401 && !originalRequest?._retry && !originalRequest?.url?.includes('/auth/')) {
+      if ((error.response?.status === 401 || error.response?.status === 403) && !originalRequest?._retry && !originalRequest?.url?.includes('/auth/')) {
         const stored = getStoredAuth();
         if (!stored?.refreshToken) {
           clearAuth();
-          onSessionExpired?.();
+          sessionExpiredCallback?.();
           return Promise.reject(error);
         }
 
@@ -78,7 +72,7 @@ export function installGlobalSecurityInterceptors(onSessionExpired) {
           return new Promise((resolve) => {
             addRefreshSubscriber((token) => {
               originalRequest.headers.Authorization = `Bearer ${token}`;
-              resolve(axios(originalRequest));
+              resolve(instance(originalRequest));
             });
           });
         }
@@ -91,17 +85,28 @@ export function installGlobalSecurityInterceptors(onSessionExpired) {
           isRefreshing = false;
           onRefreshed(res.data.accessToken);
           originalRequest.headers.Authorization = `Bearer ${res.data.accessToken}`;
-          return axios(originalRequest);
+          return instance(originalRequest);
         } catch (refreshErr) {
           isRefreshing = false;
           clearAuth();
-          onSessionExpired?.();
+          sessionExpiredCallback?.();
           return Promise.reject(refreshErr);
         }
       }
       return Promise.reject(error);
     }
   );
+  return instance;
+}
+
+// Wrap axios.create so every API client in the app inherits JWT + CRC32 + refresh
+const originalCreate = axios.create.bind(axios);
+axios.create = (...args) => attachSecurityToInstance(originalCreate(...args));
+attachSecurityToInstance(axios);
+attachSecurityToInstance(authAxios);
+
+export function installGlobalSecurityInterceptors(onSessionExpired) {
+  sessionExpiredCallback = onSessionExpired;
 }
 
 export const authApi = {

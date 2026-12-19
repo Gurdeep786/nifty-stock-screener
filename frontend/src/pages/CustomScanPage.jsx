@@ -661,26 +661,9 @@ export function CustomScanPage() {
         },
       },
       {
-        accessorKey: 'close',
-        header: 'Close / Turnover',
-        size: 115,
-        muiTableHeadCellProps: { align: 'right' },
-        muiTableBodyCellProps: { align: 'right' },
-        Cell: ({ row }) => (
-          <Box>
-            <Typography variant="body2" sx={{ fontWeight: 600, color: '#F8FAFC' }}>
-              ₹{row.original.close.toLocaleString('en-IN')}
-            </Typography>
-            <Typography variant="caption" sx={{ color: '#64748B' }}>
-              {row.original.turnover_cr} Cr
-            </Typography>
-          </Box>
-        ),
-      },
-      {
         accessorKey: 'day_change_pct',
         header: '1D %',
-        size: 85,
+        size: 75,
         muiTableHeadCellProps: { align: 'right' },
         muiTableBodyCellProps: { align: 'right' },
         Cell: ({ cell }) => {
@@ -701,52 +684,41 @@ export function CustomScanPage() {
         },
       },
       {
-        accessorKey: 'rvol_30d',
-        header: 'Volume / RVOL',
-        size: 125,
+        accessorKey: 'perf_1m_pct',
+        header: '1M %',
+        size: 72,
         muiTableHeadCellProps: { align: 'right' },
         muiTableBodyCellProps: { align: 'right' },
         Cell: ({ row }) => (
-          <Box>
-            <Typography
-              variant="body2"
-              sx={{ fontWeight: 700, color: row.original.rvol_30d >= 3 ? '#34D399' : '#E2E8F0' }}
-            >
-              {row.original.rvol_30d.toFixed(2)}x
-            </Typography>
-            <Typography variant="caption" sx={{ color: '#94A3B8' }}>
-              {formatVolume(row.original.volume)} / {formatVolume(row.original.avg_vol_30d)}
-            </Typography>
-          </Box>
+          <Typography
+            variant="caption"
+            sx={{
+              fontWeight: 700,
+              color: row.original.perf_1m_pct >= 10 ? '#34D399' : '#CBD5E1',
+            }}
+          >
+            {row.original.perf_1m_pct >= 0 ? '+' : ''}
+            {row.original.perf_1m_pct}%
+          </Typography>
         ),
       },
       {
-        accessorKey: 'perf_1m_pct',
-        header: '1M / 3M Return',
-        size: 115,
+        accessorKey: 'perf_3m_pct',
+        header: '3M %',
+        size: 72,
         muiTableHeadCellProps: { align: 'right' },
         muiTableBodyCellProps: { align: 'right' },
         Cell: ({ row }) => (
-          <Box>
-            <Typography
-              variant="caption"
-              sx={{
-                fontWeight: 700,
-                display: 'block',
-                color: row.original.perf_1m_pct >= 10 ? '#34D399' : '#CBD5E1',
-              }}
-            >
-              1M: {row.original.perf_1m_pct >= 0 ? '+' : ''}
-              {row.original.perf_1m_pct}%
-            </Typography>
-            <Typography
-              variant="caption"
-              sx={{ color: row.original.perf_3m_pct >= 30 ? '#38BDF8' : '#94A3B8' }}
-            >
-              3M: {row.original.perf_3m_pct >= 0 ? '+' : ''}
-              {row.original.perf_3m_pct}%
-            </Typography>
-          </Box>
+          <Typography
+            variant="caption"
+            sx={{
+              fontWeight: 700,
+              color: row.original.perf_3m_pct >= 30 ? '#38BDF8' : '#94A3B8',
+            }}
+          >
+            {row.original.perf_3m_pct >= 0 ? '+' : ''}
+            {row.original.perf_3m_pct}%
+          </Typography>
         ),
       },
       {
@@ -1579,7 +1551,7 @@ export function CustomScanPage() {
           <MaterialReactTable
             columns={mrtColumns}
             data={scanData.results || []}
-            enableColumnOrdering
+            enableColumnOrdering={false}
             enableStickyHeader
             initialState={{
               density: 'compact',

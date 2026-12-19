@@ -6,6 +6,7 @@ import {
 import SaveIcon from '@mui/icons-material/Save';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import { discoveryApi } from '../api/client';
+import { ThemeMenu } from '../components/ThemeMenu';
 
 const DEFAULT_WEIGHTS = {
   trend: 0.25,
@@ -16,7 +17,7 @@ const DEFAULT_WEIGHTS = {
   volatility_suitability: 0.10,
 };
 
-export const StrategyConfigPage = () => {
+export const StrategyConfigPage = ({ themeMode, onChangeTheme }) => {
   const [weights, setWeights] = useState(DEFAULT_WEIGHTS);
   const [minTurnoverCr, setMinTurnoverCr] = useState(1.0);
   const [isEnabled, setIsEnabled] = useState(true);
@@ -66,6 +67,13 @@ export const StrategyConfigPage = () => {
 
   return (
     <Box sx={{ p: 3, maxWidth: 900, mx: 'auto' }}>
+      <Paper sx={{ p: 2.5, mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderRadius: 2 }}>
+        <Box>
+          <Typography variant="subtitle1" fontWeight={700}>Appearance &amp; Theme</Typography>
+          <Typography variant="body2" color="text.secondary">Switch between Midnight, White Creamy, and Dark Mode</Typography>
+        </Box>
+        <ThemeMenu themeMode={themeMode} onChangeTheme={onChangeTheme} />
+      </Paper>
       <Box sx={{ mb: 3 }}>
         <Typography variant="h5" sx={{ fontWeight: 700, mb: 0.5 }}>
           Strategy & Scoring Configuration

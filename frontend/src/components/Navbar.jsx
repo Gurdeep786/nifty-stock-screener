@@ -116,15 +116,6 @@ export const Navbar = ({
 
         {/* Central Submenu Navigation Bar */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-          {/* 1. Watchlist */}
-          <Button
-            onClick={() => onTabChange(8)}
-            startIcon={<BookmarkIcon sx={{ color: currentTab === 8 ? '#10B981' : '#38BDF8', fontSize: 18 }} />}
-            sx={getNavButtonSx(currentTab === 8)}
-          >
-            Watchlist
-          </Button>
-
           {/* Standalone Custom Swing Scan Screen */}
           <Button
             onClick={() => onTabChange(14)}
@@ -150,101 +141,6 @@ export const Navbar = ({
             Scan
           </Button>
 
-          {/* 2. Technical Analysis Submenu */}
-          <Button
-            onClick={(e) => setTechAnchor(e.currentTarget)}
-            endIcon={<KeyboardArrowDownIcon sx={{ fontSize: 18 }} />}
-            sx={getNavButtonSx(isTechActive)}
-          >
-            Technical
-          </Button>
-          <Menu
-            anchorEl={techAnchor}
-            open={Boolean(techAnchor)}
-            onClose={() => setTechAnchor(null)}
-            PaperProps={menuPaperProps}
-          >
-            <MenuItem selected={currentTab === 1} onClick={() => handleSelectTab(1)}>
-              <ListItemIcon><FilterListIcon fontSize="small" sx={{ color: '#38BDF8' }} /></ListItemIcon>
-              <ListItemText
-                primary="Technical Screener"
-                secondary="Multi-timeframe momentum & breakouts"
-                primaryTypographyProps={{ fontSize: '0.9rem', fontWeight: 600 }}
-                secondaryTypographyProps={{ fontSize: '0.75rem' }}
-              />
-            </MenuItem>
-            <MenuItem selected={currentTab === 0} onClick={() => handleSelectTab(0)}>
-              <ListItemIcon><DashboardIcon fontSize="small" sx={{ color: '#10B981' }} /></ListItemIcon>
-              <ListItemText
-                primary="Technical Overview"
-                secondary="Market health, gainers & heatmaps"
-                primaryTypographyProps={{ fontSize: '0.9rem', fontWeight: 600 }}
-                secondaryTypographyProps={{ fontSize: '0.75rem' }}
-              />
-            </MenuItem>
-            <MenuItem selected={currentTab === 2} onClick={() => handleSelectTab(2)}>
-              <ListItemIcon><ShowChartIcon fontSize="small" sx={{ color: '#F59E0B' }} /></ListItemIcon>
-              <ListItemText
-                primary="Stock Technical Detail"
-                secondary="Interactive charts, EMAs & patterns"
-                primaryTypographyProps={{ fontSize: '0.9rem', fontWeight: 600 }}
-                secondaryTypographyProps={{ fontSize: '0.75rem' }}
-              />
-            </MenuItem>
-            <MenuItem selected={currentTab === 12} onClick={() => handleSelectTab(12)}>
-              <ListItemIcon><BarChartIcon fontSize="small" sx={{ color: '#06B6D4' }} /></ListItemIcon>
-              <ListItemText
-                primary="Volume & Liquidity"
-                secondary="Volume expansion & market liquidity"
-                primaryTypographyProps={{ fontSize: '0.9rem', fontWeight: 600 }}
-                secondaryTypographyProps={{ fontSize: '0.75rem' }}
-              />
-            </MenuItem>
-          </Menu>
-
-          {/* 3. Fundamental Analysis Submenu */}
-          <Button
-            onClick={(e) => setFundAnchor(e.currentTarget)}
-            endIcon={<KeyboardArrowDownIcon sx={{ fontSize: 18 }} />}
-            sx={getNavButtonSx(isFundActive)}
-          >
-            Fundamental
-          </Button>
-          <Menu
-            anchorEl={fundAnchor}
-            open={Boolean(fundAnchor)}
-            onClose={() => setFundAnchor(null)}
-            PaperProps={menuPaperProps}
-          >
-            <MenuItem selected={currentTab === 4} onClick={() => handleSelectTab(4)}>
-              <ListItemIcon><FilterListIcon fontSize="small" sx={{ color: '#10B981' }} /></ListItemIcon>
-              <ListItemText
-                primary="Fundamental Screener"
-                secondary="Growth, valuation, ROE & debt ratios"
-                primaryTypographyProps={{ fontSize: '0.9rem', fontWeight: 600 }}
-                secondaryTypographyProps={{ fontSize: '0.75rem' }}
-              />
-            </MenuItem>
-            <MenuItem selected={currentTab === 3} onClick={() => handleSelectTab(3)}>
-              <ListItemIcon><DashboardIcon fontSize="small" sx={{ color: '#38BDF8' }} /></ListItemIcon>
-              <ListItemText
-                primary="Fundamental Overview"
-                secondary="Earnings health & sector leaders"
-                primaryTypographyProps={{ fontSize: '0.9rem', fontWeight: 600 }}
-                secondaryTypographyProps={{ fontSize: '0.75rem' }}
-              />
-            </MenuItem>
-            <MenuItem selected={currentTab === 5} onClick={() => handleSelectTab(5)}>
-              <ListItemIcon><AccountBalanceIcon fontSize="small" sx={{ color: '#8B5CF6' }} /></ListItemIcon>
-              <ListItemText
-                primary="Stock Fundamental Detail"
-                secondary="Financial statements & red flags audit"
-                primaryTypographyProps={{ fontSize: '0.9rem', fontWeight: 600 }}
-                secondaryTypographyProps={{ fontSize: '0.75rem' }}
-              />
-            </MenuItem>
-          </Menu>
-
           {/* 4. News & Market Intelligence */}
           <Button
             onClick={() => onTabChange(6)}
@@ -263,49 +159,6 @@ export const Navbar = ({
             Institutional Flows
           </Button>
 
-          {/* 6. Multi-Factor Research Matrices Submenu */}
-          <Button
-            onClick={(e) => setMatrixAnchor(e.currentTarget)}
-            endIcon={<KeyboardArrowDownIcon sx={{ fontSize: 18 }} />}
-            sx={getNavButtonSx(isMatrixActive)}
-          >
-            Research Matrices
-          </Button>
-          <Menu
-            anchorEl={matrixAnchor}
-            open={Boolean(matrixAnchor)}
-            onClose={() => setMatrixAnchor(null)}
-            PaperProps={menuPaperProps}
-          >
-            <MenuItem selected={currentTab === 9} onClick={() => handleSelectTab(9)}>
-              <ListItemIcon><HubIcon fontSize="small" sx={{ color: '#8B5CF6' }} /></ListItemIcon>
-              <ListItemText
-                primary="Quad-Factor Matrix"
-                secondary="4-Pillar convergence (Tech+Fund+News+Flows)"
-                primaryTypographyProps={{ fontSize: '0.9rem', fontWeight: 600 }}
-                secondaryTypographyProps={{ fontSize: '0.75rem' }}
-              />
-            </MenuItem>
-            <MenuItem selected={currentTab === 10} onClick={() => handleSelectTab(10)}>
-              <ListItemIcon><AssessmentIcon fontSize="small" sx={{ color: '#F59E0B' }} /></ListItemIcon>
-              <ListItemText
-                primary="Tri-Factor Matrix"
-                secondary="Technical + Fundamental + Catalysts"
-                primaryTypographyProps={{ fontSize: '0.9rem', fontWeight: 600 }}
-                secondaryTypographyProps={{ fontSize: '0.75rem' }}
-              />
-            </MenuItem>
-            <MenuItem selected={currentTab === 11} onClick={() => handleSelectTab(11)}>
-              <ListItemIcon><GridViewIcon fontSize="small" sx={{ color: '#38BDF8' }} /></ListItemIcon>
-              <ListItemText
-                primary="Combined 2x2 Matrix"
-                secondary="Quality vs Momentum quadrant scatter"
-                primaryTypographyProps={{ fontSize: '0.9rem', fontWeight: 600 }}
-                secondaryTypographyProps={{ fontSize: '0.75rem' }}
-              />
-            </MenuItem>
-          </Menu>
-
           {/* 7. Strategy Settings */}
           <Button
             onClick={() => onTabChange(13)}
@@ -315,6 +168,26 @@ export const Navbar = ({
             Settings
           </Button>
         </Box>
+        <Button
+          onClick={() => onTabChange(8)}
+          startIcon={<BookmarkIcon sx={{ color: currentTab === 8 ? '#10B981' : '#38BDF8', fontSize: 18 }} />}
+          sx={{
+            ...getNavButtonSx(currentTab === 8),
+            ml: 'auto',
+            mr: '1rem',
+          }}
+        >
+          Watchlist
+        </Button>
+        {user?.role && (
+          <Chip
+            label={user.role}
+            size="small"
+            color={user.role === 'ADMIN' ? 'warning' : 'primary'}
+            variant="outlined"
+            sx={{ fontWeight: 700, fontSize: '0.72rem', mr: 0.75 }}
+          />
+        )}
         <ProfileMenu user={user} onLogout={onLogout} />
       </Toolbar>
     </AppBar>
