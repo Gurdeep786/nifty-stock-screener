@@ -300,13 +300,10 @@ export const App = () => {
           onClose={() => setGlobalChartStock(null)}
           fullScreen
         >
-          <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Box>
-              <Typography variant="h6" fontWeight={700}>
-                {globalChartStock?.symbol} — {globalChartInterval.toUpperCase()} Price &amp; Moving Averages
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                {globalChartStock?.companyName}
+          <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.75, px: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
+              <Typography variant="subtitle1" fontWeight={700}>
+                {globalChartStock?.symbol} {globalChartStock?.companyName ? `(${globalChartStock.companyName})` : ''}
               </Typography>
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -421,8 +418,9 @@ export const App = () => {
               </Box>
             ) : (
               <VolumeCandleChart
-                symbol={globalChartStock?.symbol}
                 data={globalChartData}
+                priceHeight={typeof window !== 'undefined' ? Math.max(520, window.innerHeight - 175) : 520}
+                volumeHeight={160}
                 interval={globalChartInterval}
                 onIntervalChange={(tf) => openGlobalChart(globalChartStock, tf)}
               />

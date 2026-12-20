@@ -207,7 +207,7 @@ export function VolumeCandleChart({
   const [showPurpleDots, setShowPurpleDots] = useState(true);
 
   // Zoom & Pan state
-  const DEFAULT_VISIBLE = 90;
+  const DEFAULT_VISIBLE = 48;
   const [visibleCount, setVisibleCount] = useState(Math.min(DEFAULT_VISIBLE, data.length || DEFAULT_VISIBLE));
   const [endOffset, setEndOffset] = useState(0);
 
@@ -770,7 +770,7 @@ export function VolumeCandleChart({
                 return d;
               }}
             />
-            <YAxis domain={[yMin, yMax]} tick={{ fill: '#94A3B8', fontSize: 11 }} width={60} orientation="right" />
+            <YAxis domain={[yMin, yMax]} allowDataOverflow tick={{ fill: '#94A3B8', fontSize: 11 }} width={60} orientation="right" />
             <RechartsTooltip
               content={() => null}
               cursor={{ stroke: 'rgba(148, 163, 184, 0.45)', strokeDasharray: '3 3' }}

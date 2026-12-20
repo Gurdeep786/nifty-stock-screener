@@ -1922,14 +1922,14 @@ export function CustomScanPage() {
           },
         }}
       >
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1 }}>
-          <Box>
-            <Typography variant="h6" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
-              {chartSymbol} — {chartInterval.toUpperCase()} Price &amp; Moving Averages
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.75, px: 2 }}>
+          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
+              {chartSymbol} {selectedStockMeta?.company_name ? `(${selectedStockMeta.company_name})` : ''}
             </Typography>
             {selectedStockMeta && (
               <Typography variant="caption" sx={{ color: '#94A3B8' }}>
-                {selectedStockMeta.company_name} • Close ₹{selectedStockMeta.close} • RS {selectedStockMeta.rs_score} • 4M Rally +{selectedStockMeta.rally_4m_pct}% • SL {selectedStockMeta.suggested_sl_pct}% ({selectedStockMeta.pos_size_1pct_risk}% alloc)
+                Close ₹{selectedStockMeta.close} • RS {selectedStockMeta.rs_score} • 4M Rally +{selectedStockMeta.rally_4m_pct}% • SL {selectedStockMeta.suggested_sl_pct}% ({selectedStockMeta.pos_size_1pct_risk}% alloc)
               </Typography>
             )}
           </Box>

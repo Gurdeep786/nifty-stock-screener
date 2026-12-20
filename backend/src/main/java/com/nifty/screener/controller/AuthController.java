@@ -2,12 +2,12 @@ package com.nifty.screener.controller;
 
 import com.nifty.screener.service.AuthService;
 import com.nifty.screener.service.CaptchaService;
+import com.nifty.screener.service.LiveMarketNewsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -18,6 +18,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final CaptchaService captchaService;
+    private final LiveMarketNewsService liveMarketNewsService;
 
     public record RegisterRequest(String firstName, String lastName, String email, String mobile,
                                   String captchaId, String captchaCode) {}
@@ -31,8 +32,6 @@ public class AuthController {
     public record ResetPasswordRequest(String email, String otp, String newPassword) {}
 
     public record ChangePasswordRequest(String currentPassword, String newPassword) {}
-
-    public record NewsHeadline(int rank, String sector, String title, String summary, String sentiment, String timestamp) {}
 
     @GetMapping("/captcha")
     public ResponseEntity<CaptchaService.CaptchaChallenge> getCaptcha() {
@@ -114,20 +113,8 @@ public class AuthController {
     }
 
     @GetMapping("/top-news")
-    public ResponseEntity<List<NewsHeadline>> getTopIndianStockNews() {
-        String now = Instant.now().toString();
-        return ResponseEntity.ok(List.of(
-                new NewsHeadline(1, "NIFTY 50", "Nifty 50 & Bank Nifty hold key support zones amid steady domestic institutional inflows",
-                        "DIIs continue net buying across banking and capital goods, offsetting FII volatility.", "BULLISH", now),
-                new NewsHeadline(2, "IT & TECH", "Large-cap IT majors eye BFSI deal ramp-ups ahead of quarterly earnings guidance",
-                        "TCS, Infosys, and HCLTech see improving deal pipelines in North America and Europe.", "POSITIVE", now),
-                new NewsHeadline(3, "BANKING", "Private sector banks report resilient credit growth and stable asset quality",
-                        "HDFC Bank and ICICI Bank lead retail deposit mobilization with steady NIMs.", "BULLISH", now),
-                new NewsHeadline(4, "AUTO & EV", "Auto OEMs post strong monthly dispatch numbers led by SUV and two-wheeler demand",
-                        "Mahindra & Mahindra, Tata Motors, and Bajaj Auto benefit from rural recovery.", "POSITIVE", now),
-                new NewsHeadline(5, "INFRA & POWER", "Power & grid capex accelerates as renewable integration targets expand",
-                        "NTPC, Power Grid, and Larsen & Toubro remain in focus on fresh order inflows.", "BULLISH", now)
-        ));
+    public ResponseEntity<List<LiveMarketNewsService.NewsHeadline>> getTopIndianStockNews() {
+        return ResponseEntity.ok(liveMarketNewsService.fetchTop5LiveNews());
     }
 }
 

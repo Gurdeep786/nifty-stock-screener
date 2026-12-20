@@ -19,6 +19,7 @@ import {
   Snackbar,
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import NewspaperIcon from '@mui/icons-material/Newspaper';
@@ -29,6 +30,7 @@ const PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z0-9]).{5,}$/;
 export const LoginPage = ({ onLoginSuccess }) => {
   const [news, setNews] = useState([]);
   const [newsLoading, setNewsLoading] = useState(true);
+  const [selectedNews, setSelectedNews] = useState(null);
 
   // Login state
   const [username, setUsername] = useState('');
@@ -58,19 +60,28 @@ export const LoginPage = ({ onLoginSuccess }) => {
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'info' });
   const showToast = (message, severity = 'info') => setSnackbar({ open: true, message, severity });
 
+  const fetchNews = async () => {
+    setNewsLoading(true);
+    try {
+      const data = await authApi.getTopNews();
+      setNews(Array.isArray(data) ? data.slice(0, 5) : []);
+    } catch {
+      setNews([]);
+    } finally {
+      setNewsLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const fetchNews = async () => {
-      try {
-        const data = await authApi.getTopNews();
-        setNews(Array.isArray(data) ? data.slice(0, 5) : []);
-      } catch {
-        setNews([]);
-      } finally {
-        setNewsLoading(false);
-      }
-    };
     fetchNews();
   }, []);
+
+  const getSentimentColor = (sentiment) => {
+    if (sentiment === 'BULLISH') return 'success';
+    if (sentiment === 'POSITIVE') return 'info';
+    if (sentiment === 'BEARISH' || sentiment === 'NEGATIVE') return 'error';
+    return 'default';
+  };
 
   const loadCaptcha = async () => {
     try {
@@ -312,16 +323,27 @@ export const LoginPage = ({ onLoginSuccess }) => {
               flexDirection: 'column',
             }}
           >
-            <Stack direction="row" alignItems="center" spacing={1.25} mb={0.5}>
-              <TrendingUpIcon color="primary" fontSize="medium" />
-              <Box>
-                <Typography variant="h6" fontWeight={700} color="text.primary" lineHeight={1.2}>
-                  Indian Market Pulse
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  Top 5 Indian Stock Market Headlines
-                </Typography>
-              </Box>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" mb={0.5}>
+              <Stack direction="row" alignItems="center" spacing={1.25}>
+                <TrendingUpIcon color="primary" fontSize="medium" />
+                <Box>
+                  <Typography variant="h6" fontWeight={700} color="text.primary" lineHeight={1.2}>
+                    Indian Market Pulse
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    #1 US Market Sentiment • Live Indian Stock Headlines (Click to read)
+                  </Typography>
+                </Box>
+              </Stack>
+              <IconButton
+                size="small"
+                onClick={fetchNews}
+                disabled={newsLoading}
+                title="Refresh Live News"
+                sx={{ color: 'primary.light', border: '1px solid rgba(56,189,248,0.25)' }}
+              >
+                <RefreshIcon fontSize="small" />
+              </IconButton>
             </Stack>
 
             <Divider sx={{ my: 1.25, borderColor: 'rgba(255,255,255,0.08)' }} />
@@ -336,24 +358,35 @@ export const LoginPage = ({ onLoginSuccess }) => {
                   <Paper
                     key={item.rank}
                     variant="outlined"
+                    onClick={() => setSelectedNews(item)}
                     sx={{
                       p: 1.25,
                       borderRadius: 2,
                       bgcolor: 'rgba(30, 41, 59, 0.30)',
                       borderColor: 'rgba(255,255,255,0.07)',
-                      transition: 'border-color 0.2s, transform 0.2s',
-                      '&:hover': { borderColor: 'primary.main', transform: 'translateX(3px)' },
+                      cursor: 'pointer',
+                      transition: 'border-color 0.2s, transform 0.2s, background-color 0.2s',
+                      '&:hover': {
+                        borderColor: 'primary.main',
+                        transform: 'translateX(3px)',
+                        bgcolor: 'rgba(30, 41, 59, 0.50)',
+                      },
                     }}
                   >
                     <Stack direction="row" justifyContent="space-between" alignItems="center" mb={0.4}>
                       <Stack direction="row" spacing={0.75} alignItems="center">
                         <NewspaperIcon sx={{ fontSize: 14, color: 'primary.light' }} />
-                        <Chip label={`#${item.rank} • ${item.sector}`} size="small" color="primary" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
+                        <Chip label={`#${item.rank} • ${item.sector}`} size="small" color={item.rank === 1 ? 'warning' : 'primary'} variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
+                        {item.source && (
+                          <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }}>
+                            {item.source}
+                          </Typography>
+                        )}
                       </Stack>
                       <Chip
                         label={item.sentiment}
                         size="small"
-                        color={item.sentiment === 'BULLISH' ? 'success' : 'info'}
+                        color={getSentimentColor(item.sentiment)}
                         sx={{ fontWeight: 700, height: 20, fontSize: '0.68rem' }}
                       />
                     </Stack>
@@ -608,6 +641,70 @@ export const LoginPage = ({ onLoginSuccess }) => {
               </Button>
             </DialogActions>
           </Box>
+        )}
+      </Dialog>
+
+      {/* Full News Reader Modal */}
+      <Dialog
+        open={Boolean(selectedNews)}
+        onClose={() => setSelectedNews(null)}
+        maxWidth="sm"
+        fullWidth
+      >
+        {selectedNews && (
+          <>
+            <DialogTitle sx={{ pb: 1 }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <Chip
+                    label={`#${selectedNews.rank} • ${selectedNews.sector}`}
+                    size="small"
+                    color={selectedNews.rank === 1 ? 'warning' : 'primary'}
+                    variant="outlined"
+                  />
+                  <Chip
+                    label={selectedNews.sentiment}
+                    size="small"
+                    color={getSentimentColor(selectedNews.sentiment)}
+                    sx={{ fontWeight: 700 }}
+                  />
+                </Stack>
+                {selectedNews.source && (
+                  <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                    {selectedNews.source}
+                  </Typography>
+                )}
+              </Stack>
+              <Typography variant="h6" fontWeight={700} lineHeight={1.3}>
+                {selectedNews.title}
+              </Typography>
+            </DialogTitle>
+            <DialogContent dividers>
+              <Typography variant="body1" color="text.primary" sx={{ lineHeight: 1.7, mb: 2 }}>
+                {selectedNews.fullContent || selectedNews.summary}
+              </Typography>
+              {selectedNews.timestamp && (
+                <Typography variant="caption" color="text.secondary" display="block">
+                  Published: {selectedNews.timestamp}
+                </Typography>
+              )}
+            </DialogContent>
+            <DialogActions sx={{ px: 3, py: 2, justifyContent: 'space-between' }}>
+              <Button onClick={() => setSelectedNews(null)}>Close</Button>
+              {selectedNews.link && (
+                <Button
+                  variant="contained"
+                  endIcon={<OpenInNewIcon fontSize="small" />}
+                  component="a"
+                  href={selectedNews.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Read Full Article
+                </Button>
+              )}
+            </DialogActions>
+          </>
         )}
       </Dialog>
 
