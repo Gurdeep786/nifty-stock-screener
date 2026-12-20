@@ -33,6 +33,14 @@ public class CustomScanController {
         return customScanService.runCustomScan(req != null ? req : new CustomScanRequest());
     }
 
+    @GetMapping("/market-environment")
+    public Map<String, Object> getMarketEnvironment(
+            @RequestParam(defaultValue = "500") int limit,
+            @RequestParam(defaultValue = "false") boolean forceRefresh
+    ) {
+        return customScanService.getMarketEnvironment(limit, forceRefresh);
+    }
+
     @GetMapping("/candles/{symbol}")
     public ResponseEntity<Map<String, Object>> getQuickCandles(
             @PathVariable String symbol,

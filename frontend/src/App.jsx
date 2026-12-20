@@ -31,6 +31,7 @@ import { QuadFactorResearchPage } from './ownership/pages/QuadFactorResearchPage
 
 // Part 6: Combined AI Filtering & Opportunity Engine (Separate Folder)
 import { WatchlistPage } from './pages/WatchlistPage';
+import { MarketEnvironmentPage } from './pages/MarketEnvironmentPage';
 
 import { discoveryApi } from './api/client';
 import { LoginPage } from './pages/LoginPage';
@@ -49,7 +50,7 @@ export const App = () => {
     setThemeMode(mode);
     localStorage.setItem('nifty_screener_theme', mode);
   };
-  const [currentTab, setCurrentTab] = useState(8);
+  const [currentTab, setCurrentTab] = useState(15);
   const [selectedStock, setSelectedStock] = useState('RELIANCE');
   const [candidates, setCandidates] = useState([]);
   const [notification, setNotification] = useState(null);
@@ -242,6 +243,14 @@ export const App = () => {
           {currentTab === 7 && (
             <OwnershipDashboardContainer
               onSelectStock={handleSelectOwnershipStock}
+            />
+          )}
+
+          {/* Tab 15: Market Environment & Momentum Dashboard (Default Landing) */}
+          {currentTab === 15 && (
+            <MarketEnvironmentPage
+              userName={auth?.firstName || auth?.username || 'Trader'}
+              onOpenScreener={() => setCurrentTab(14)}
             />
           )}
 

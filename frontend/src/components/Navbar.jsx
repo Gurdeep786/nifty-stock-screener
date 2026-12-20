@@ -132,7 +132,7 @@ export const Navbar = ({
         {/* Brand Logo & Title */}
         <Box
           sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 240, cursor: 'pointer' }}
-          onClick={() => onTabChange(8)}
+          onClick={() => onTabChange(15)}
         >
           <ShowChartIcon sx={{ color: '#00E5A3', fontSize: 30, filter: 'drop-shadow(0 0 6px rgba(0,229,163,0.45))' }} />
           <Box>

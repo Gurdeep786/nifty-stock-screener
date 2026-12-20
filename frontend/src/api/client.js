@@ -109,6 +109,13 @@ export const customScanApi = {
     return res.data;
   },
 
+  getMarketEnvironment: async (limit = 500, forceRefresh = false) => {
+    const res = await api.get(`/scan/market-environment?limit=${limit}&forceRefresh=${forceRefresh}`, {
+      timeout: 120000,
+    });
+    return res.data;
+  },
+
   getQuickChart: async (symbol, days = 120, interval = '1d') => {
     const res = await api.get(
       `/scan/candles/${encodeURIComponent(symbol)}?days=${days}&interval=${encodeURIComponent(interval)}`,

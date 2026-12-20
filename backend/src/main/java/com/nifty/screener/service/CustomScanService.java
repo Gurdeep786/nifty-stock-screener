@@ -335,6 +335,131 @@ public class CustomScanService {
         return "Micro";
     }
 
+    public Map<String, Object> getMarketEnvironment(int limit, boolean forceRefresh) {
+        int clampedLimit = Math.max(50, Math.min(limit, 2500));
+        List<StockMeta> universe = resolveUniverse(clampedLimit, null);
+        List<String> symbols = universe.stream().map(StockMeta::symbol).toList();
+        boolean fromCache = ensureMarketDataLoaded(symbols, forceRefresh);
+
+        List<EvaluatedStock> evaluated = new ArrayList<>();
+        for (StockMeta meta : universe) {
+            List<OhlcvBar> bars = barsCache.get(meta.symbol());
+            if (bars == null || bars.size() < 35) continue;
+            EvaluatedStock ev = computeMetrics(meta, bars);
+            if (ev != null) evaluated.add(ev);
+        }
+
+        int total = evaluated.size();
+        long above20 = evaluated.stream().filter(e -> e.above20Sma).count();
+        long above50 = evaluated.stream().filter(e -> e.above50Sma).count();
+        long above200 = evaluated.stream().filter(e -> e.above200Sma).count();
+        long near52wHigh = evaluated.stream().filter(e -> e.distFrom52wHighPct <= 25.0).count();
+        long up50OffLow = evaluated.stream().filter(e -> e.pctAbove52wLow >= 50.0).count();
+        long advancing = evaluated.stream().filter(e -> e.dayChangePct > 0).count();
+        long declining = evaluated.stream().filter(e -> e.dayChangePct < 0).count();
+
+        double pctAbove20 = total == 0 ? 0.0 : round1((above20 * 100.0) / total);
+        double pctAbove50 = total == 0 ? 0.0 : round1((above50 * 100.0) / total);
+        double pctAbove200 = total == 0 ? 0.0 : round1((above200 * 100.0) / total);
+        double pctNear52wHigh = total == 0 ? 0.0 : round1((near52wHigh * 100.0) / total);
+        double pctUp50OffLow = total == 0 ? 0.0 : round1((up50OffLow * 100.0) / total);
+
+        Double idxClose = null;
+        Double idxSma20 = null;
+        Boolean idxAbove = null;
+        if (indexBarsCache != null && indexBarsCache.size() >= 20) {
+            int n = indexBarsCache.size();
+            idxClose = round1(indexBarsCache.get(n - 1).getClose());
+            double sum = 0.0;
+            for (int i = n - 20; i < n; i++) sum += indexBarsCache.get(i).getClose();
+            idxSma20 = round1(sum / 20.0);
+            idxAbove = idxClose > idxSma20;
+        }
+
+        String regime = "NEUTRAL";
+        String exposure = "40-60% Selective";
+        if (pctAbove20 >= 55.0 && pctAbove200 >= 50.0 && Boolean.TRUE.equals(idxAbove)) {
+            regime = "RISK-ON";
+            exposure = "75-100% Aggressive";
+        } else if (pctAbove20 < 35.0 || (pctAbove200 < 35.0 && Boolean.FALSE.equals(idxAbove))) {
+            regime = "RISK-OFF";
+            exposure = "0-25% Defensive / Cash";
+        }
+
+        Map<String, long[]> capCounts = new LinkedHashMap<>();
+        for (String c : List.of("Large", "Mid", "Small", "Micro")) {
+            capCounts.put(c, new long[]{0L, 0L});
+        }
+        Map<String, List<EvaluatedStock>> bySector = new LinkedHashMap<>();
+        for (EvaluatedStock e : evaluated) {
+            String cap = classifyCapCategory(e.turnoverCr);
+            long[] arr = capCounts.get(cap);
+            if (arr != null) {
+                arr[0]++;
+                if (e.above20Sma) arr[1]++;
+            }
+            if (e.sector != null && !e.sector.isBlank()) {
+                bySector.computeIfAbsent(e.sector, k -> new ArrayList<>()).add(e);
+            }
+        }
+
+        List<Map<String, Object>> capBreakdown = new ArrayList<>();
+        for (var entry : capCounts.entrySet()) {
+            long cnt = entry.getValue()[0];
+            long abv20 = entry.getValue()[1];
+            capBreakdown.add(Map.of(
+                    "cap", entry.getKey(),
+                    "count", cnt,
+                    "pct_above_20_sma", cnt == 0 ? 0.0 : round1((abv20 * 100.0) / cnt)
+            ));
+        }
+
+        List<Map<String, Object>> sectors = new ArrayList<>();
+        for (var entry : bySector.entrySet()) {
+            List<EvaluatedStock> list = entry.getValue();
+            int sc = list.size();
+            double avg1d = round1(list.stream().mapToDouble(x -> x.dayChangePct).average().orElse(0.0));
+            double avg1w = round1(list.stream().mapToDouble(x -> x.perf1wPct).average().orElse(0.0));
+            double avg1m = round1(list.stream().mapToDouble(x -> x.perf1mPct).average().orElse(0.0));
+            double secAbv20 = round1((list.stream().filter(x -> x.above20Sma).count() * 100.0) / sc);
+            sectors.add(Map.of(
+                    "sector", entry.getKey(),
+                    "count", sc,
+                    "avg_1d_pct", avg1d,
+                    "avg_1w_pct", avg1w,
+                    "avg_1m_pct", avg1m,
+                    "pct_above_20_sma", secAbv20
+            ));
+        }
+        sectors.sort((a, b) -> Double.compare((Double) b.get("avg_1m_pct"), (Double) a.get("avg_1m_pct")));
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("as_of_date", evaluated.isEmpty() ? LocalDate.now(IST).toString() : evaluated.get(0).asOfDate);
+        out.put("from_cache", fromCache);
+        out.put("total_evaluated", total);
+        out.put("regime", regime);
+        out.put("suggested_exposure", exposure);
+        out.put("index_name", "NIFTY MIDCAP 50");
+        out.put("index_close", idxClose);
+        out.put("index_sma_20", idxSma20);
+        out.put("index_above_20_sma", idxAbove);
+        out.put("above_20_sma_count", above20);
+        out.put("below_20_sma_count", total - above20);
+        out.put("pct_above_20_sma", pctAbove20);
+        out.put("above_50_sma_count", above50);
+        out.put("pct_above_50_sma", pctAbove50);
+        out.put("above_200_sma_count", above200);
+        out.put("below_200_sma_count", total - above200);
+        out.put("pct_above_200_sma", pctAbove200);
+        out.put("pct_near_52w_high", pctNear52wHigh);
+        out.put("pct_up_50_off_low", pctUp50OffLow);
+        out.put("advancing_count", advancing);
+        out.put("declining_count", declining);
+        out.put("cap_breakdown", capBreakdown);
+        out.put("sectors", sectors);
+        return out;
+    }
+
     public CustomScanResponse runCustomScan(CustomScanRequest req) {
         int limit = req.getUniverseLimit() != null ? req.getUniverseLimit() : 150;
         boolean forceRefresh = Boolean.TRUE.equals(req.getForceRefresh());
