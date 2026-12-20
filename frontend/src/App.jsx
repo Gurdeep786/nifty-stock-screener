@@ -110,10 +110,13 @@ export const App = () => {
   };
 
   useEffect(() => {
-    installGlobalSecurityInterceptors(() => {
+    const onExpired = () => {
       setAuth(null);
       setNotification('Session expired. Please login again.');
-    });
+    };
+    installGlobalSecurityInterceptors(onExpired);
+    window.addEventListener('auth:session-expired', onExpired);
+    return () => window.removeEventListener('auth:session-expired', onExpired);
   }, []);
 
   const handleLogout = () => {

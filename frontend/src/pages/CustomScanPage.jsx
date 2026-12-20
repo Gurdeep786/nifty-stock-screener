@@ -67,6 +67,7 @@ import { VolumeCandleChart } from '../components/VolumeCandleChart';
 
 const INITIAL_PARAMS = {
   universe_limit: 2500,
+  cap_filter: 'ALL',
   custom_symbols_text: '',
 
   // 1. Price & Liquidity
@@ -495,6 +496,7 @@ export function CustomScanPage() {
 
   const buildApiPayload = (forceRefresh = false, p = params) => ({
     universe_limit: Number(p.universe_limit) || 2500,
+    cap_filter: p.cap_filter || 'ALL',
     force_refresh: Boolean(forceRefresh),
     min_price: p.use_min_price ? Number(p.min_price) : null,
     max_price: p.use_max_price ? Number(p.max_price) : null,
@@ -988,6 +990,25 @@ export function CustomScanPage() {
             <MenuItem value={151}>NIFTY Midcap 150</MenuItem>
             <MenuItem value={500}>NIFTY 500</MenuItem>
             <MenuItem value={2500}>All NSE (2000+)</MenuItem>
+          </Select>
+
+          <Select
+            size="small"
+            value={params.cap_filter || 'ALL'}
+            onChange={(e) => setField('cap_filter', e.target.value)}
+            sx={{
+              minWidth: 115,
+              bgcolor: '#111A2E',
+              color: '#F8FAFC',
+              fontSize: '0.82rem',
+              '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(148,163,184,0.22)' },
+            }}
+          >
+            <MenuItem value="ALL">Cap: All</MenuItem>
+            <MenuItem value="LARGE">Large Cap</MenuItem>
+            <MenuItem value="MID">Mid Cap</MenuItem>
+            <MenuItem value="SMALL">Small Cap</MenuItem>
+            <MenuItem value="MICRO">Micro Cap</MenuItem>
           </Select>
 
           <TextField

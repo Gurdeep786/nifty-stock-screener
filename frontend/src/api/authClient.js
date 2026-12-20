@@ -32,12 +32,17 @@ let isRefreshing = false;
 let refreshSubscribers = [];
 
 function onRefreshed(newToken) {
-  refreshSubscribers.forEach((cb) => cb(newToken));
+  refreshSubscribers.forEach((cb) => cb.resolve(newToken));
   refreshSubscribers = [];
 }
 
-function addRefreshSubscriber(cb) {
-  refreshSubscribers.push(cb);
+function onRefreshFailed(err) {
+  refreshSubscribers.forEach((cb) => cb.reject(err));
+  refreshSubscribers = [];
+}
+
+function addRefreshSubscriber(resolve, reject) {
+  refreshSubscribers.push({ resolve, reject });
 }
 
 let sessionExpiredCallback = null;
@@ -65,15 +70,19 @@ function attachSecurityToInstance(instance) {
         if (!stored?.refreshToken) {
           clearAuth();
           sessionExpiredCallback?.();
+          window.dispatchEvent(new CustomEvent('auth:session-expired'));
           return Promise.reject(error);
         }
 
         if (isRefreshing) {
-          return new Promise((resolve) => {
-            addRefreshSubscriber((token) => {
-              originalRequest.headers.Authorization = `Bearer ${token}`;
-              resolve(instance(originalRequest));
-            });
+          return new Promise((resolve, reject) => {
+            addRefreshSubscriber(
+              (token) => {
+                originalRequest.headers.Authorization = `Bearer ${token}`;
+                resolve(instance(originalRequest));
+              },
+              (err) => reject(err)
+            );
           });
         }
 
@@ -88,8 +97,10 @@ function attachSecurityToInstance(instance) {
           return instance(originalRequest);
         } catch (refreshErr) {
           isRefreshing = false;
+          onRefreshFailed(refreshErr);
           clearAuth();
           sessionExpiredCallback?.();
+          window.dispatchEvent(new CustomEvent('auth:session-expired'));
           return Promise.reject(refreshErr);
         }
       }

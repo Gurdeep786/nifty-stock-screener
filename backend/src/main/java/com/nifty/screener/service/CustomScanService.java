@@ -302,6 +302,13 @@ public class CustomScanService {
         return ordered.values().stream().limit(Math.max(1, Math.min(limit, 2500))).toList();
     }
 
+    private static String classifyCapCategory(double turnoverCr) {
+        if (turnoverCr >= 200.0) return "Large";
+        if (turnoverCr >= 40.0) return "Mid";
+        if (turnoverCr >= 5.0) return "Small";
+        return "Micro";
+    }
+
     public CustomScanResponse runCustomScan(CustomScanRequest req) {
         int limit = req.getUniverseLimit() != null ? req.getUniverseLimit() : 150;
         boolean forceRefresh = Boolean.TRUE.equals(req.getForceRefresh());
@@ -360,7 +367,12 @@ public class CustomScanService {
         Set<String> reqSignals = req.getEntrySignals() != null ? new HashSet<>(req.getEntrySignals()) : Set.of();
         boolean matchAll = "ALL".equalsIgnoreCase(req.getSignalMode());
 
+        String capFilter = req.getCapFilter() != null ? req.getCapFilter().trim() : "ALL";
+        boolean filterByCap = !capFilter.isEmpty() && !"ALL".equalsIgnoreCase(capFilter);
+
         for (EvaluatedStock e : evaluated) {
+            String capCategory = classifyCapCategory(e.turnoverCr);
+            if (filterByCap && !capCategory.equalsIgnoreCase(capFilter)) continue;
             if (req.getMinPrice() != null && e.close < req.getMinPrice()) continue;
             if (req.getMaxPrice() != null && e.close > req.getMaxPrice()) continue;
             if (req.getMinDayChangePct() != null && e.dayChangePct < req.getMinDayChangePct()) continue;
@@ -405,6 +417,7 @@ public class CustomScanService {
                     .symbol(e.symbol)
                     .companyName(e.companyName)
                     .sector(e.sector)
+                    .capCategory(capCategory)
                     .close(e.close)
                     .dayChangePct(e.dayChangePct)
                     .volume(e.volume)

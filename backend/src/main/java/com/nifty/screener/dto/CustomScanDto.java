@@ -111,6 +111,9 @@ public class CustomScanDto {
 
         @JsonProperty("custom_symbols")
         private List<String> customSymbols = new ArrayList<>();
+
+        @JsonProperty("cap_filter")
+        private String capFilter = "ALL";
     }
 
     @Data
@@ -122,6 +125,8 @@ public class CustomScanDto {
         @JsonProperty("company_name")
         private String companyName;
         private String sector;
+        @JsonProperty("cap_category")
+        private String capCategory;
         private double close;
         @JsonProperty("day_change_pct")
         private double dayChangePct;
