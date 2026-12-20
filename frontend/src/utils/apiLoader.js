@@ -28,12 +28,17 @@ export function attachGlobalLoader(axiosInstance) {
 
   axiosInstance.interceptors.request.use(
     (config) => {
-      config.__loaderTracked = true;
-      increment();
+      if (!config.__loaderTracked) {
+        config.__loaderTracked = true;
+        increment();
+      }
       return config;
     },
     (error) => {
-      decrement();
+      if (error?.config?.__loaderTracked) {
+        error.config.__loaderTracked = false;
+        decrement();
+      }
       return Promise.reject(error);
     }
   );
@@ -41,14 +46,14 @@ export function attachGlobalLoader(axiosInstance) {
   axiosInstance.interceptors.response.use(
     (response) => {
       if (response?.config?.__loaderTracked) {
+        response.config.__loaderTracked = false;
         decrement();
       }
       return response;
     },
     (error) => {
       if (error?.config?.__loaderTracked) {
-        decrement();
-      } else {
+        error.config.__loaderTracked = false;
         decrement();
       }
       return Promise.reject(error);

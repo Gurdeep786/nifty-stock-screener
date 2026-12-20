@@ -283,6 +283,45 @@ export function CustomScanPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [scanData, setScanData] = useState(null);
+  const [resultSectorFilter, setResultSectorFilter] = useState('ALL');
+  const [resultCapFilter, setResultCapFilter] = useState('ALL');
+
+  const getRowCap = (row) => {
+    if (row.cap_category) return row.cap_category;
+    const mcap = Number(row.market_cap_cr);
+    if (Number.isFinite(mcap) && mcap > 0) {
+      if (mcap >= 20000) return 'Large';
+      if (mcap >= 5000) return 'Mid';
+      if (mcap >= 500) return 'Small';
+      return 'Micro';
+    }
+    const turn = Number(row.turnover_cr) || 0;
+    if (turn >= 200) return 'Large';
+    if (turn >= 40) return 'Mid';
+    if (turn >= 5) return 'Small';
+    return 'Micro';
+  };
+
+  const distinctSectors = useMemo(() => {
+    const list = scanData?.results || [];
+    return Array.from(new Set(list.map((r) => r.sector).filter((s) => s && s.trim() !== ''))).sort();
+  }, [scanData]);
+
+  const distinctCaps = useMemo(() => {
+    const list = scanData?.results || [];
+    const order = ['Large', 'Mid', 'Small', 'Micro'];
+    const present = new Set(list.map(getRowCap));
+    return order.filter((c) => present.has(c));
+  }, [scanData]);
+
+  const filteredResults = useMemo(() => {
+    const list = scanData?.results || [];
+    return list.filter((row) => {
+      if (resultSectorFilter !== 'ALL' && (row.sector || '') !== resultSectorFilter) return false;
+      if (resultCapFilter !== 'ALL' && getRowCap(row) !== resultCapFilter) return false;
+      return true;
+    });
+  }, [scanData, resultSectorFilter, resultCapFilter]);
 
   // Scan Rules Playbook Modal
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -543,7 +582,7 @@ export function CustomScanPage() {
       const isLargeUniverse = !payload.custom_symbols?.length && (payload.universe_limit || 0) >= 500;
 
       if (isLargeUniverse) {
-        const chunkLimits = [60, 200, 500, 1000, 1600, payload.universe_limit].filter(
+        const chunkLimits = [60, 200, 450, 700, 950, 1200, 1450, 1700, 1950, 2200, payload.universe_limit].filter(
           (v, i, arr) => v <= payload.universe_limit && arr.indexOf(v) === i
         );
 
@@ -721,6 +760,28 @@ export function CustomScanPage() {
                 color: val >= 0 ? '#34D399' : '#F87171',
               }}
             />
+          );
+        },
+      },
+      {
+        accessorKey: 'perf_1w_pct',
+        header: '1W %',
+        size: 72,
+        muiTableHeadCellProps: { align: 'right' },
+        muiTableBodyCellProps: { align: 'right' },
+        Cell: ({ row }) => {
+          const val = row.original.perf_1w_pct ?? 0;
+          return (
+            <Typography
+              variant="caption"
+              sx={{
+                fontWeight: 700,
+                color: val > 0 ? '#34D399' : val < 0 ? '#F87171' : '#CBD5E1',
+              }}
+            >
+              {val >= 0 ? '+' : ''}
+              {val}%
+            </Typography>
           );
         },
       },
@@ -1610,7 +1671,7 @@ export function CustomScanPage() {
 
           <MaterialReactTable
             columns={mrtColumns}
-            data={scanData.results || []}
+            data={filteredResults}
             enableColumnOrdering={false}
             enableStickyHeader
             initialState={{
@@ -1657,6 +1718,42 @@ export function CustomScanPage() {
                   <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
                     Screener Results
                   </Typography>
+                  <Select
+                    size="small"
+                    value={resultSectorFilter}
+                    onChange={(e) => setResultSectorFilter(e.target.value)}
+                    sx={{
+                      minWidth: 130,
+                      height: 28,
+                      bgcolor: '#111A2E',
+                      color: '#F8FAFC',
+                      fontSize: '0.78rem',
+                      '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(148,163,184,0.25)' },
+                    }}
+                  >
+                    <MenuItem value="ALL">Sector: All</MenuItem>
+                    {distinctSectors.map((sec) => (
+                      <MenuItem key={sec} value={sec}>{sec}</MenuItem>
+                    ))}
+                  </Select>
+                  <Select
+                    size="small"
+                    value={resultCapFilter}
+                    onChange={(e) => setResultCapFilter(e.target.value)}
+                    sx={{
+                      minWidth: 105,
+                      height: 28,
+                      bgcolor: '#111A2E',
+                      color: '#F8FAFC',
+                      fontSize: '0.78rem',
+                      '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(148,163,184,0.25)' },
+                    }}
+                  >
+                    <MenuItem value="ALL">Cap: All</MenuItem>
+                    {distinctCaps.map((cap) => (
+                      <MenuItem key={cap} value={cap}>{cap}</MenuItem>
+                    ))}
+                  </Select>
                   <Chip
                     size="small"
                     label={`${visibleRows.length} shown / ${scanData.total_scanned} scanned`}

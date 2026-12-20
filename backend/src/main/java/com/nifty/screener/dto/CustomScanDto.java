@@ -137,6 +137,8 @@ public class CustomScanDto {
         private double rvol30d;
         @JsonProperty("turnover_cr")
         private double turnoverCr;
+        @JsonProperty("perf_1w_pct")
+        private double perf1wPct;
         @JsonProperty("perf_1m_pct")
         private double perf1mPct;
         @JsonProperty("perf_3m_pct")

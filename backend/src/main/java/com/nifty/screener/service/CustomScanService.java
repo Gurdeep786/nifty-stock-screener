@@ -197,6 +197,32 @@ public class CustomScanService {
             log.warn("Could not fetch NIFTY 500 CSV: {}", e.getMessage());
         }
 
+        // 1b. Fetch NIFTY Total Market (750 stocks with Industry/Sector)
+        try {
+            HttpRequest reqTotal = HttpRequest.newBuilder(URI.create("https://archives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv"))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                    .GET()
+                    .build();
+            HttpResponse<String> resp = httpClient.send(reqTotal, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() == 200 && resp.body() != null) {
+                String[] lines = resp.body().split("\\r?\\n");
+                for (int i = 1; i < lines.length; i++) {
+                    String[] cols = lines[i].split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", -1);
+                    if (cols.length >= 3) {
+                        String name = cols[0].replace("\"", "").trim();
+                        String sector = cols[1].replace("\"", "").trim();
+                        String sym = cols[2].replace("\"", "").trim().toUpperCase();
+                        if (!sym.isEmpty()) {
+                            dynamicNseUniverse.putIfAbsent(sym, new StockMeta(sym, name, sector));
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Could not fetch NIFTY Total Market CSV: {}", e.getMessage());
+        }
+
         // 2. Fetch All NSE Equity List CSV (2000+ cash stocks, EQ series)
         try {
             HttpRequest reqAll = HttpRequest.newBuilder(URI.create("https://archives.nseindia.com/content/equities/EQUITY_L.csv"))
@@ -424,6 +450,7 @@ public class CustomScanService {
                     .avgVol30d(e.avgVol30d)
                     .rvol30d(e.rvol30d)
                     .turnoverCr(e.turnoverCr)
+                    .perf1wPct(e.perf1wPct)
                     .perf1mPct(e.perf1mPct)
                     .perf3mPct(e.perf3mPct)
                     .rally4mPct(e.rally4mPct)
@@ -852,6 +879,9 @@ public class CustomScanService {
         ev.avgVol30d = Math.round(avgVol30);
         ev.rvol30d = rvol30;
         ev.turnoverCr = turnoverCr;
+        double prev5 = bars.get(Math.max(0, bars.size() - 6)).getClose();
+        double ret1w = prev5 > 0 ? ((cVal - prev5) / prev5) * 100.0 : 0.0;
+        ev.perf1wPct = round1(ret1w);
         ev.perf1mPct = round1(ret1m);
         ev.perf3mPct = round1(ret3m);
         ev.rally4mPct = rally4mPct;
@@ -941,7 +971,7 @@ public class CustomScanService {
 
     private static class EvaluatedStock {
         String symbol, companyName, sector, asOfDate;
-        double close, dayChangePct, rvol30d, turnoverCr, perf1mPct, perf3mPct, rally4mPct, pullbackPct;
+        double close, dayChangePct, rvol30d, turnoverCr, perf1wPct, perf1mPct, perf3mPct, rally4mPct, pullbackPct;
         double rsRaw, rsScore, distFrom52wHighPct, pctAbove52wLow, monthsSince52wHigh;
         double lastBarRangePct, suggestedSlPct, posSize1pctRisk;
         long volume, avgVol30d;
