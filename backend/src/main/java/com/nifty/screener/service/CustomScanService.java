@@ -233,9 +233,12 @@ public class CustomScanService {
             return List.of();
         }
         var list = dynamicNseUniverse;
-        if (list == null || list.isEmpty()) return List.of();
+        if (list == null || list.isEmpty()) {
+            log.warn("Global search for '{}' skipped: dynamicNseUniverse is empty (size=0)", query);
+            return List.of();
+        }
 
-        return list.values().parallelStream()
+        List<Map<String, String>> results = list.values().parallelStream()
                 .filter(s -> (s.symbol() != null && s.symbol().toLowerCase().contains(query))
                         || (s.name() != null && s.name().toLowerCase().contains(query)))
                 .sorted((a, b) -> {
@@ -251,6 +254,9 @@ public class CustomScanService {
                         "sector", s.sector() != null ? s.sector() : ""
                 ))
                 .toList();
+
+        log.info("Global search '{}' -> {} match(es) out of {} symbols", query, results.size(), list.size());
+        return results;
     }
 
     private List<StockMeta> resolveUniverse(int limit, List<String> customSymbols) {

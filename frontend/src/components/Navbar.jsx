@@ -37,12 +37,24 @@ export const Navbar = ({
       setSearchOptions([]);
       return;
     }
+    let cancelled = false;
     const timer = setTimeout(() => {
       customScanApi.searchStocks(q)
-        .then((res) => setSearchOptions(Array.isArray(res) ? res.slice(0, 10) : []))
-        .catch(() => setSearchOptions([]));
+        .then((res) => {
+          if (!cancelled) {
+            setSearchOptions(Array.isArray(res) ? res.slice(0, 10) : []);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setSearchOptions([]);
+          }
+        });
     }, 150);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [searchInput]);
   // Dropdown menu anchors
   const [techAnchor, setTechAnchor] = useState(null);
