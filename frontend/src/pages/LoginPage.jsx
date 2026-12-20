@@ -316,7 +316,7 @@ export const LoginPage = ({ onLoginSuccess }) => {
               <TrendingUpIcon color="primary" fontSize="medium" />
               <Box>
                 <Typography variant="h6" fontWeight={700} color="text.primary" lineHeight={1.2}>
-                  NIFTY 500 Market Intelligence
+                  Indian Market Pulse
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
                   Top 5 Indian Stock Market Headlines

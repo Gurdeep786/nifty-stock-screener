@@ -3,7 +3,59 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NIFTY 500 Technical Discovery Engine</title>
+    <title>PulseScan — Indian Stock Screener</title>
+    <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b132b'/%3E%3Crect x='6' y='17' width='4' height='9' rx='1' fill='%2300E5A3'/%3E%3Crect x='14' y='11' width='4' height='15' rx='1' fill='%2338BDF8'/%3E%3Crect x='22' y='6' width='4' height='20' rx='1' fill='%2300E5A3'/%3E%3C/svg%3E" />
+    <script>
+      (function () {
+        var canvas = document.createElement('canvas');
+        canvas.width = 32;
+        canvas.height = 32;
+        var ctx = canvas.getContext('2d');
+        var t = 0;
+        setInterval(function () {
+          t += 0.08;
+          ctx.clearRect(0, 0, 32, 32);
+          ctx.fillStyle = '#0b132b';
+          ctx.beginPath();
+          ctx.roundRect(0, 0, 32, 32, 7);
+          ctx.fill();
+
+          var h1 = 10 + Math.sin(t * 1.4) * 4;
+          var h2 = 12 + Math.cos(t * 1.2) * 5;
+          var h3 = 14 + Math.sin(t * 1.6 + 1) * 5;
+
+          // Green candle 1
+          ctx.fillStyle = '#00E5A3';
+          ctx.fillRect(6.5, 27 - h1 - 3, 1, h1 + 5);
+          ctx.fillRect(5, 27 - h1, 4, h1);
+
+          // Red candle 2
+          ctx.fillStyle = '#FF4D6D';
+          ctx.fillRect(13.5, 27 - h2 - 3, 1, h2 + 5);
+          ctx.fillRect(12, 27 - h2, 4, h2);
+
+          // Green candle 3
+          ctx.fillStyle = '#00E5A3';
+          ctx.fillRect(20.5, 27 - h3 - 3, 1, h3 + 5);
+          ctx.fillRect(19, 27 - h3, 4, h3);
+
+          var mx = 14 + Math.sin(t) * 6;
+          var my = 15 + Math.cos(t * 0.8) * 3;
+          ctx.strokeStyle = '#FBBF24';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(mx, my, 5.5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(mx + 4, my + 4);
+          ctx.lineTo(mx + 8, my + 8);
+          ctx.stroke();
+
+          var link = document.getElementById('dynamic-favicon');
+          if (link) link.href = canvas.toDataURL('image/png');
+        }, 90);
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
