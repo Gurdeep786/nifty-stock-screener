@@ -283,8 +283,8 @@ export function CustomScanPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [scanData, setScanData] = useState(null);
-  const [resultSectorFilter, setResultSectorFilter] = useState('ALL');
-  const [resultCapFilter, setResultCapFilter] = useState('ALL');
+  const [resultSectorFilter, setResultSectorFilter] = useState([]);
+  const [resultCapFilter, setResultCapFilter] = useState([]);
 
   const getRowCap = (row) => {
     if (row.cap_category) return row.cap_category;
@@ -317,8 +317,8 @@ export function CustomScanPage() {
   const filteredResults = useMemo(() => {
     const list = scanData?.results || [];
     return list.filter((row) => {
-      if (resultSectorFilter !== 'ALL' && (row.sector || '') !== resultSectorFilter) return false;
-      if (resultCapFilter !== 'ALL' && getRowCap(row) !== resultCapFilter) return false;
+      if (resultSectorFilter.length > 0 && !resultSectorFilter.includes(row.sector || '')) return false;
+      if (resultCapFilter.length > 0 && !resultCapFilter.includes(getRowCap(row))) return false;
       return true;
     });
   }, [scanData, resultSectorFilter, resultCapFilter]);
@@ -1720,10 +1720,26 @@ export function CustomScanPage() {
                   </Typography>
                   <Select
                     size="small"
+                    multiple
+                    displayEmpty
                     value={resultSectorFilter}
-                    onChange={(e) => setResultSectorFilter(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (Array.isArray(val) && val.includes('ALL')) {
+                        setResultSectorFilter([]);
+                      } else {
+                        setResultSectorFilter(typeof val === 'string' ? val.split(',') : val);
+                      }
+                    }}
+                    renderValue={(selected) =>
+                      !selected || selected.length === 0
+                        ? 'Sector: All'
+                        : selected.length === 1
+                        ? `Sector: ${selected[0]}`
+                        : `Sector: ${selected.length} selected`
+                    }
                     sx={{
-                      minWidth: 130,
+                      minWidth: 135,
                       height: 28,
                       bgcolor: '#111A2E',
                       color: '#F8FAFC',
@@ -1731,17 +1747,35 @@ export function CustomScanPage() {
                       '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(148,163,184,0.25)' },
                     }}
                   >
-                    <MenuItem value="ALL">Sector: All</MenuItem>
+                    <MenuItem value="ALL">
+                      <Checkbox size="small" checked={resultSectorFilter.length === 0} sx={{ p: 0.5, mr: 0.5 }} />
+                      Sector: All
+                    </MenuItem>
                     {distinctSectors.map((sec) => (
-                      <MenuItem key={sec} value={sec}>{sec}</MenuItem>
+                      <MenuItem key={sec} value={sec}>
+                        <Checkbox size="small" checked={resultSectorFilter.includes(sec)} sx={{ p: 0.5, mr: 0.5 }} />
+                        {sec}
+                      </MenuItem>
                     ))}
                   </Select>
                   <Select
                     size="small"
+                    multiple
+                    displayEmpty
                     value={resultCapFilter}
-                    onChange={(e) => setResultCapFilter(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (Array.isArray(val) && val.includes('ALL')) {
+                        setResultCapFilter([]);
+                      } else {
+                        setResultCapFilter(typeof val === 'string' ? val.split(',') : val);
+                      }
+                    }}
+                    renderValue={(selected) =>
+                      !selected || selected.length === 0 ? 'Cap: All' : `Cap: ${selected.join(', ')}`
+                    }
                     sx={{
-                      minWidth: 105,
+                      minWidth: 120,
                       height: 28,
                       bgcolor: '#111A2E',
                       color: '#F8FAFC',
@@ -1749,9 +1783,15 @@ export function CustomScanPage() {
                       '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(148,163,184,0.25)' },
                     }}
                   >
-                    <MenuItem value="ALL">Cap: All</MenuItem>
+                    <MenuItem value="ALL">
+                      <Checkbox size="small" checked={resultCapFilter.length === 0} sx={{ p: 0.5, mr: 0.5 }} />
+                      Cap: All
+                    </MenuItem>
                     {distinctCaps.map((cap) => (
-                      <MenuItem key={cap} value={cap}>{cap}</MenuItem>
+                      <MenuItem key={cap} value={cap}>
+                        <Checkbox size="small" checked={resultCapFilter.includes(cap)} sx={{ p: 0.5, mr: 0.5 }} />
+                        {cap}
+                      </MenuItem>
                     ))}
                   </Select>
                   <Chip
