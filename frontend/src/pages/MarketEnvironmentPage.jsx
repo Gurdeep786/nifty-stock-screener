@@ -418,6 +418,22 @@ export function MarketEnvironmentPage({ onOpenScreener, userName }) {
                 }))}
               />
             </Grid>
+            <Grid item xs={12} md={6}>
+              <DonutChart
+                title="Top Performing Sectors (1M)"
+                subtitle="Share of positive 1-Month sector momentum"
+                centerLabel={`${(data.sectors || []).filter((s) => s.avg_1m_pct > 0).length}`}
+                centerSub="Green Sectors"
+                segments={(data.sectors || [])
+                  .filter((s) => s.avg_1m_pct > 0)
+                  .slice(0, 6)
+                  .map((s, idx) => ({
+                    label: `${s.sector} (+${s.avg_1m_pct}%)`,
+                    value: Math.max(1, Math.round(s.avg_1m_pct * 10)),
+                    color: ['#00E5A3', '#38BDF8', '#A78BFA', '#F59E0B', '#34D399', '#EC4899'][idx % 6],
+                  }))}
+              />
+            </Grid>
           </Grid>
 
           {/* Sector Rotation & Momentum Table */}
