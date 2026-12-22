@@ -27,7 +27,7 @@ import java.util.concurrent.*;
 @Slf4j
 public class CustomScanService {
 
-    private static final long CACHE_TTL_MS = 4L * 3600L * 1000L;
+    private static final long CACHE_TTL_MS = 30L * 60L * 1000L;
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
 
     private static final List<String> LIQUID_PRIORITY_SYMBOLS = List.of(
@@ -649,10 +649,15 @@ public class CustomScanService {
         List<OhlcvBar> bars;
         if ("1d".equals(yahooInterval)) {
             bars = barsCache.get(sym);
-            if (bars == null || bars.isEmpty()) {
-                bars = fetchYahooChart(sym + ".NS", yahooRange, yahooInterval);
-                if (bars != null && bars.size() >= 25) {
-                    barsCache.put(sym, bars);
+            String todayStr = LocalDate.now(IST).toString();
+            boolean missingToday = bars == null || bars.isEmpty()
+                    || (!bars.get(bars.size() - 1).getDate().equals(todayStr)
+                        && (System.currentTimeMillis() - cacheUpdatedAtMs) > 120_000L);
+            if (missingToday) {
+                List<OhlcvBar> fresh = fetchYahooChart(sym + ".NS", yahooRange, yahooInterval);
+                if (fresh != null && fresh.size() >= 25) {
+                    bars = fresh;
+                    barsCache.put(sym, fresh);
                 }
             }
         } else {
@@ -797,6 +802,32 @@ public class CustomScanService {
                         ? String.format("%02d-%02d %02d:%02d", zdt.getMonthValue(), zdt.getDayOfMonth(), zdt.getHour(), zdt.getMinute())
                         : zdt.toLocalDate().toString();
                 bars.add(OhlcvBar.builder().date(dateStr).open(o).high(h).low(l).close(c).volume(v).build());
+            }
+
+            // Ensure latest trading day's candle is included from Yahoo meta if daily bar lags
+            if (!isIntraday && "1d".equals(interval)) {
+                JsonNode meta = r0.path("meta");
+                long regTime = meta.path("regularMarketTime").asLong(0L);
+                double regPrice = meta.path("regularMarketPrice").asDouble(0.0);
+                if (regTime > 0 && regPrice > 0) {
+                    String regDate = Instant.ofEpochSecond(regTime).atZone(IST).toLocalDate().toString();
+                    String lastDate = bars.isEmpty() ? "" : bars.get(bars.size() - 1).getDate();
+                    if (lastDate.compareTo(regDate) < 0) {
+                        double regOpen = meta.path("regularMarketOpen").asDouble(0.0);
+                        if (regOpen <= 0) regOpen = regPrice;
+                        double regHigh = meta.path("regularMarketDayHigh").asDouble(regPrice);
+                        double regLow = meta.path("regularMarketDayLow").asDouble(regPrice);
+                        long regVol = meta.path("regularMarketVolume").asLong(0L);
+                        bars.add(OhlcvBar.builder()
+                                .date(regDate)
+                                .open(regOpen)
+                                .high(Math.max(regHigh, Math.max(regOpen, regPrice)))
+                                .low(regLow > 0 ? Math.min(regLow, Math.min(regOpen, regPrice)) : Math.min(regOpen, regPrice))
+                                .close(regPrice)
+                                .volume(regVol)
+                                .build());
+                    }
+                }
             }
             return bars;
         } catch (Exception e) {

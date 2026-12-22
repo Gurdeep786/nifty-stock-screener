@@ -6,6 +6,9 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import StraightenIcon from '@mui/icons-material/Straighten';
+import TimelineIcon from '@mui/icons-material/Timeline';
+import UndoIcon from '@mui/icons-material/Undo';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import {
   Bar,
   CartesianGrid,
@@ -14,6 +17,7 @@ import {
   Legend,
   Line,
   ReferenceArea,
+  ReferenceDot,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip as RechartsTooltip,
@@ -52,7 +56,7 @@ const formatVolume = (vol) => {
 
 function CandleShape(props) {
   const { x, y, width, height, payload, volumeWeighted, showPurpleDots } = props;
-  if (!payload || x === undefined || y === undefined || width === undefined || height === undefined) {
+  if (!payload || payload.isSpacer || x === undefined || y === undefined || width === undefined || height === undefined) {
     return null;
   }
   const { open, high, low, close, rvol = 1, purple_dot: purpleDot, isUp: rowIsUp, day_change_pct: dayChg } = payload;
@@ -71,17 +75,17 @@ function CandleShape(props) {
   const bodyTop = Math.min(yOpen, yClose);
   const bodyHeight = Math.max(Math.abs(yClose - yOpen), 1.6);
 
-  const baseWidth = Math.max(width, 4);
-  let candleWidth = Math.max(3, baseWidth * 0.72);
+  const baseWidth = Math.max(width, 3);
+  let candleWidth = Math.max(2.5, baseWidth * 0.78);
   if (volumeWeighted) {
-    // Balanced Groww-like thickness (46%–88% of slot width) so normal candles are readable and high-vol never overlaps
-    const scale = Math.min(Math.max(0.46 + Math.min(rvol, 2.5) * 0.17, 0.46), 0.88);
-    candleWidth = Math.max(2.2, baseWidth * scale);
+    // Scale thickness visibly with relative volume (0.50x – 0.98x slot width) without overlapping neighbors
+    const scale = Math.min(Math.max(0.50 + Math.min(rvol, 2.5) * 0.19, 0.50), 0.98);
+    candleWidth = Math.max(2.5, baseWidth * scale);
   }
 
   return (
     <g>
-      <line x1={centerX} y1={y} x2={centerX} y2={y + height} stroke={color} strokeWidth={1.35} />
+      <line x1={centerX} y1={y} x2={centerX} y2={y + height} stroke={color} strokeWidth={1.55} />
       <rect
         x={centerX - candleWidth / 2}
         y={bodyTop}
@@ -214,18 +218,45 @@ export function VolumeCandleChart({
   // 2-Point Percentage Measurement Tool state
   const [measureMode, setMeasureMode] = useState(false);
   const [measurePoints, setMeasurePoints] = useState([]); // [ { date, close, index }, ... ]
+  // Support/Resistance / Trendline Drawing Tool state
+  const [drawMode, setDrawMode] = useState(false);
+  const [drawnLines, setDrawnLines] = useState([]); // [ { id, p1: { date, price, index }, p2: { date, price, index } } ]
+  const [draftPoint, setDraftPoint] = useState(null);
   const [hoveredCandle, setHoveredCandle] = useState(null);
   const [crosshair, setCrosshair] = useState(null); // { x, y, dateLabel, price }
   const [yOffset, setYOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef({ active: false, startX: 0, startY: 0, startOffset: 0, startYOffset: 0 });
   const measureDragEdgeRef = useRef(null);
+  const chartContainerRef = useRef(null);
+  const lastClientYRef = useRef(null);
+
+  const getExactPriceFromClientY = (clientY) => {
+    const container = chartContainerRef.current;
+    if (!container || clientY == null || !Number.isFinite(yMin) || !Number.isFinite(yMax) || yMax <= yMin) {
+      return null;
+    }
+    const containerRect = container.getBoundingClientRect();
+    const axisLine =
+      container.querySelector('.recharts-yAxis .recharts-cartesian-axis-line') ||
+      container.querySelector('.recharts-cartesian-grid');
+    const plotRect = axisLine ? axisLine.getBoundingClientRect() : null;
+    const top = plotRect && plotRect.height > 10 ? plotRect.top : containerRect.top + 34;
+    const height = plotRect && plotRect.height > 10 ? plotRect.height : Math.max(1, containerRect.height - 88);
+    const clampedClientY = Math.max(top, Math.min(top + height, clientY));
+    const ratio = (clampedClientY - top) / height;
+    const price = yMax - ratio * (yMax - yMin);
+    const relY = clampedClientY - containerRect.top;
+    return { price, relY };
+  };
 
   useEffect(() => {
     setVisibleCount(Math.min(DEFAULT_VISIBLE, data.length || DEFAULT_VISIBLE));
     setEndOffset(0);
     setYOffset(0);
     setMeasurePoints([]);
+    setDrawnLines([]);
+    setDraftPoint(null);
   }, [data]);
 
   const toggleMA = (key) => {
@@ -240,14 +271,17 @@ export function VolumeCandleChart({
     setVisibleCount((prev) => Math.min(data.length || 120, Math.round(prev * 1.38)));
   };
 
+  const minPanOffset = -Math.floor(visibleCount * 0.85);
+  const maxPanOffset = Math.max(0, data.length - 5);
+
   const handlePanLeft = () => {
     const step = Math.max(5, Math.round(visibleCount * 0.25));
-    setEndOffset((prev) => Math.min(Math.max(0, data.length - visibleCount), prev + step));
+    setEndOffset((prev) => Math.min(maxPanOffset, prev + step));
   };
 
   const handlePanRight = () => {
     const step = Math.max(5, Math.round(visibleCount * 0.25));
-    setEndOffset((prev) => Math.max(0, prev - step));
+    setEndOffset((prev) => Math.max(minPanOffset, prev - step));
   };
 
   const handleResetZoom = () => {
@@ -257,12 +291,26 @@ export function VolumeCandleChart({
   };
 
   const handleChartClick = (state) => {
-    if (!measureMode) return;
+    if (!measureMode && !drawMode) return;
     const clicked = state?.activePayload?.[0]?.payload;
-    if (!clicked) return;
+    if (!clicked || clicked.isSpacer) return;
     const idx = data.findIndex((item) => item.date === clicked.date);
-    const point = { date: clicked.date, close: Number(clicked.close), index: idx };
+    if (idx === -1) return;
+    const mapped = getExactPriceFromClientY(lastClientYRef.current);
+    const exactPrice = mapped ? mapped.price : crosshair?.price != null ? Number(crosshair.price) : Number(clicked.close);
 
+    if (drawMode) {
+      const pt = { date: clicked.date, price: exactPrice, index: idx };
+      if (!draftPoint) {
+        setDraftPoint(pt);
+      } else {
+        setDrawnLines((prev) => [...prev, { id: Date.now() + Math.random(), p1: draftPoint, p2: pt }]);
+        setDraftPoint(null);
+      }
+      return;
+    }
+
+    const point = { date: clicked.date, close: exactPrice, index: idx };
     setMeasurePoints((prev) => {
       if (prev.length === 0 || prev.length >= 2) return [point];
       return [prev[0], point];
@@ -286,14 +334,16 @@ export function VolumeCandleChart({
     return { first, second, diff, pct, bars, days };
   }, [measurePoints]);
 
-  const { enrichedData, avgVol30, yMin, yMax } = useMemo(() => {
+  const { enrichedData, realBarCount, avgVol30, yMin, yMax, visStartIdx } = useMemo(() => {
     if (!data || !data.length) {
-      return { enrichedData: [], avgVol30: 0, yMin: 'auto', yMax: 'auto' };
+      return { enrichedData: [], realBarCount: 0, avgVol30: 0, yMin: 'auto', yMax: 'auto', visStartIdx: 0 };
     }
     const total = data.length;
     const safeVisible = Math.max(10, Math.min(visibleCount, total));
-    const endIdx = Math.max(safeVisible, total - endOffset);
-    const startIdx = Math.max(0, endIdx - safeVisible);
+    const rightSpacers = endOffset < 0 ? Math.min(safeVisible - 3, Math.abs(endOffset)) : 0;
+    const realSlots = Math.max(3, safeVisible - rightSpacers);
+    const endIdx = Math.max(1, Math.min(total, total - Math.max(0, endOffset)));
+    const startIdx = Math.max(0, endIdx - realSlots);
     const sliced = data.slice(startIdx, endIdx);
 
     const tail30 = data.slice(-30);
@@ -319,20 +369,62 @@ export function VolumeCandleChart({
       };
     });
 
+    // Pad empty right-side bars when panned past latest bar (Groww-style breathing space)
+    for (let s = 0; s < rightSpacers; s++) {
+      mapped.push({ date: `__spacer_r_${s}`, isSpacer: true });
+    }
+    // Pad empty left-side bars if scrolled past beginning of history
+    const missingLeft = safeVisible - mapped.length;
+    for (let s = 0; s < missingLeft; s++) {
+      mapped.unshift({ date: `__spacer_l_${s}`, isSpacer: true });
+    }
+
     const pad = Number.isFinite(maxPrice - minPrice) ? (maxPrice - minPrice) * 0.06 : 0;
     const baseMin = Number.isFinite(minPrice) ? Math.floor((minPrice - pad) * 100) / 100 : 'auto';
     const baseMax = Number.isFinite(maxPrice) ? Math.ceil((maxPrice + pad) * 100) / 100 : 'auto';
     return {
       enrichedData: mapped,
+      realBarCount: sliced.length,
       avgVol30: Math.round(meanVol),
       yMin: typeof baseMin === 'number' ? Math.round((baseMin + yOffset) * 100) / 100 : baseMin,
       yMax: typeof baseMax === 'number' ? Math.round((baseMax + yOffset) * 100) / 100 : baseMax,
+      visStartIdx: startIdx,
     };
   }, [data, visibleCount, endOffset, yOffset]);
 
-  if (!enrichedData.length) return null;
+  const clipLineToVisible = (p1, p2) => {
+    if (!p1 || !p2 || !realBarCount) return null;
+    const minI = visStartIdx;
+    const maxI = visStartIdx + realBarCount - 1;
+    const a = p1.index <= p2.index ? p1 : p2;
+    const b = p1.index <= p2.index ? p2 : p1;
+    if (b.index < minI || a.index > maxI) return null;
+    const c1Idx = Math.max(minI, a.index);
+    const c2Idx = Math.min(maxI, b.index);
+    let y1 = a.price;
+    let y2 = b.price;
+    if (a.index !== b.index) {
+      const t1 = (c1Idx - a.index) / (b.index - a.index);
+      const t2 = (c2Idx - a.index) / (b.index - a.index);
+      y1 = a.price + t1 * (b.price - a.price);
+      y2 = a.price + t2 * (b.price - a.price);
+    }
+    return [
+      { x: data[c1Idx].date, y: y1 },
+      { x: data[c2Idx].date, y: y2 },
+    ];
+  };
 
-  const activeCandle = hoveredCandle || enrichedData[enrichedData.length - 1];
+  const lastRealCandle = useMemo(() => {
+    for (let i = enrichedData.length - 1; i >= 0; i--) {
+      if (!enrichedData[i].isSpacer) return enrichedData[i];
+    }
+    return null;
+  }, [enrichedData]);
+
+  if (!enrichedData.length || !lastRealCandle) return null;
+
+  const activeCandle = (hoveredCandle && !hoveredCandle.isSpacer ? hoveredCandle : lastRealCandle) || enrichedData[0];
   const activePct =
     activeCandle?.day_change_pct !== undefined && activeCandle?.day_change_pct !== null
       ? Number(activeCandle.day_change_pct)
@@ -429,6 +521,8 @@ export function VolumeCandleChart({
               label={measureMode ? 'Measuring (Click 2 pts)' : '% Measure'}
               onClick={() => {
                 setMeasureMode((m) => !m);
+                setDrawMode(false);
+                setDraftPoint(null);
                 setMeasurePoints([]);
               }}
               sx={{
@@ -442,9 +536,57 @@ export function VolumeCandleChart({
             />
           </Tooltip>
 
+          <Tooltip title="Draw Support, Resistance, or Trendline (click 2 points)">
+            <Chip
+              clickable
+              size="small"
+              icon={<TimelineIcon sx={{ fontSize: '15px !important' }} />}
+              label={drawMode ? (draftPoint ? 'Click 2nd pt' : 'Drawing (Click 2 pts)') : `Draw Line${drawnLines.length ? ` (${drawnLines.length})` : ''}`}
+              onClick={() => {
+                setDrawMode((d) => !d);
+                setMeasureMode(false);
+                setDraftPoint(null);
+              }}
+              sx={{
+                height: 26,
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                bgcolor: drawMode ? 'rgba(245, 158, 11, 0.2)' : 'rgba(15,23,42,0.75)',
+                color: drawMode ? '#FBBF24' : '#CBD5E1',
+                border: drawMode ? '1px solid rgba(245, 158, 11, 0.6)' : '1px solid rgba(148,163,184,0.22)',
+              }}
+            />
+          </Tooltip>
+
+          {drawnLines.length > 0 && (
+            <>
+              <Tooltip title="Undo last drawn line">
+                <IconButton
+                  size="small"
+                  onClick={() => setDrawnLines((prev) => prev.slice(0, -1))}
+                  sx={{ color: '#FBBF24' }}
+                >
+                  <UndoIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+              <Tooltip title="Clear all drawn lines">
+                <IconButton
+                  size="small"
+                  onClick={() => {
+                    setDrawnLines([]);
+                    setDraftPoint(null);
+                  }}
+                  sx={{ color: '#F87171' }}
+                >
+                  <DeleteOutlineIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            </>
+          )}
+
           <Tooltip title="Pan Left (Earlier)">
             <span>
-              <IconButton size="small" onClick={handlePanLeft} disabled={endOffset >= data.length - visibleCount} sx={{ color: '#CBD5E1' }}>
+              <IconButton size="small" onClick={handlePanLeft} disabled={endOffset >= maxPanOffset} sx={{ color: '#CBD5E1' }}>
                 <ChevronLeftIcon fontSize="small" />
               </IconButton>
             </span>
@@ -465,7 +607,7 @@ export function VolumeCandleChart({
           </Tooltip>
           <Tooltip title="Pan Right (Latest)">
             <span>
-              <IconButton size="small" onClick={handlePanRight} disabled={endOffset === 0} sx={{ color: '#CBD5E1' }}>
+              <IconButton size="small" onClick={handlePanRight} disabled={endOffset <= minPanOffset} sx={{ color: '#CBD5E1' }}>
                 <ChevronRightIcon fontSize="small" />
               </IconButton>
             </span>
@@ -539,7 +681,7 @@ export function VolumeCandleChart({
         </Box>
 
         <Typography variant="caption" sx={{ color: '#94A3B8' }}>
-          Avg Vol: <strong style={{ color: '#00C2FF' }}>{formatVolume(avgVol30)}</strong> • {enrichedData.length}/{data.length} bars
+          Avg Vol: <strong style={{ color: '#00C2FF' }}>{formatVolume(avgVol30)}</strong> • {realBarCount}/{data.length} bars
         </Typography>
       </Box>
 
@@ -592,9 +734,46 @@ export function VolumeCandleChart({
         </Box>
       )}
 
+      {/* Draw Line Helper Strip */}
+      {drawMode && (
+        <Box
+          sx={{
+            px: 1.5,
+            py: 0.6,
+            borderRadius: 1.5,
+            bgcolor: 'rgba(11, 18, 34, 0.9)',
+            border: '1px solid rgba(245, 158, 11, 0.35)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 1,
+          }}
+        >
+          <Typography variant="caption" sx={{ color: draftPoint ? '#FBBF24' : '#94A3B8' }}>
+            {draftPoint ? (
+              <>
+                Start: <strong>{draftPoint.date}</strong> (₹{draftPoint.price.toFixed(2)}) — move cursor &amp; click <strong>second point</strong> to place line.
+              </>
+            ) : (
+              <>Click any <strong>first point</strong> on the chart to draw a support, resistance, or trendline...</>
+            )}
+          </Typography>
+          {draftPoint && (
+            <Chip
+              size="small"
+              label="Cancel"
+              onClick={() => setDraftPoint(null)}
+              sx={{ height: 20, fontSize: '0.68rem', color: '#CBD5E1' }}
+            />
+          )}
+        </Box>
+      )}
+
       {/* Price + Moving Averages + Volume Candlestick Chart (Single Screen, No Bottom Volume Bars) */}
       <Box
         ref={(el) => {
+          chartContainerRef.current = el;
           if (el && !el.__wheelBound) {
             el.__wheelBound = true;
             el.addEventListener(
@@ -612,18 +791,26 @@ export function VolumeCandleChart({
             );
           }
         }}
+        onClickCapture={(e) => {
+          lastClientYRef.current = e.clientY;
+        }}
         onMouseDown={(e) => {
-          if (e.button !== 0 || measureMode) return;
+          lastClientYRef.current = e.clientY;
+          if (e.button !== 0 || measureMode || drawMode) return;
           dragRef.current = { active: true, startX: e.clientX, startY: e.clientY, startOffset: endOffset, startYOffset: yOffset };
           setIsDragging(true);
         }}
         onMouseMove={(e) => {
+          lastClientYRef.current = e.clientY;
+          const mapped = getExactPriceFromClientY(e.clientY);
+          if (mapped) {
+            setCrosshair((prev) => (prev ? { ...prev, y: mapped.relY, price: mapped.price } : prev));
+          }
           if (!dragRef.current.active) return;
           const width = e.currentTarget.clientWidth || 800;
           const dx = e.clientX - dragRef.current.startX;
           const barsDelta = Math.round((dx / width) * visibleCount);
-          const maxOffset = Math.max(0, data.length - visibleCount);
-          const nextOffset = Math.max(0, Math.min(maxOffset, dragRef.current.startOffset + barsDelta));
+          const nextOffset = Math.max(minPanOffset, Math.min(maxPanOffset, dragRef.current.startOffset + barsDelta));
           setEndOffset(nextOffset);
 
           if (typeof yMin === 'number' && typeof yMax === 'number' && yMax > yMin) {
@@ -646,7 +833,7 @@ export function VolumeCandleChart({
           width: '100%',
           height: priceHeight,
           userSelect: 'none',
-          cursor: measureMode ? 'crosshair' : isDragging ? 'grabbing' : 'grab',
+          cursor: measureMode || drawMode ? 'crosshair' : isDragging ? 'grabbing' : 'grab',
         }}
       >
         {/* Groww-style Top-Left OHLCV HUD */}
@@ -693,15 +880,11 @@ export function VolumeCandleChart({
             onMouseMove={(state) => {
               const pt = state?.activePayload?.[0]?.payload;
               if (pt) {
-                setHoveredCandle(pt);
+                if (!pt.isSpacer) setHoveredCandle(pt);
                 const coord = state?.activeCoordinate;
-                if (coord && Number.isFinite(coord.x) && Number.isFinite(coord.y) && Number.isFinite(yMin) && Number.isFinite(yMax)) {
-                  const plotTop = 34;
-                  const plotBottom = priceHeight - 28;
-                  const plotH = Math.max(1, plotBottom - plotTop);
-                  const ratio = Math.max(0, Math.min(1, (coord.y - plotTop) / plotH));
-                  const price = yMax - ratio * (yMax - yMin);
-                  const dStr = String(pt.date || '');
+                const mapped = getExactPriceFromClientY(lastClientYRef.current);
+                if (coord && Number.isFinite(coord.x) && mapped) {
+                  const dStr = pt.isSpacer ? '' : String(pt.date || '');
                   let dateLabel = dStr;
                   if (dStr.length >= 10) {
                     const dt = new Date(dStr.slice(0, 10));
@@ -712,12 +895,13 @@ export function VolumeCandleChart({
                       if (dStr.length > 10) dateLabel += ` ${dStr.slice(11, 16)}`;
                     }
                   }
-                  setCrosshair({ x: coord.x, y: coord.y, dateLabel, price });
+                  setCrosshair({ x: coord.x, y: mapped.relY, dateLabel, price: mapped.price });
                 }
                 if (measureMode && measureDragEdgeRef.current !== null && measurePoints.length === 2) {
                   const idx = data.findIndex((item) => item.date === pt.date);
                   if (idx !== -1) {
-                    const updated = { date: pt.date, close: Number(pt.close), index: idx };
+                    const exactPrice = mapped ? mapped.price : Number(pt.close);
+                    const updated = { date: pt.date, close: exactPrice, index: idx };
                     setMeasurePoints((prev) => {
                       if (prev.length !== 2) return prev;
                       return measureDragEdgeRef.current === 0 ? [updated, prev[1]] : [prev[0], updated];
@@ -752,6 +936,7 @@ export function VolumeCandleChart({
               minTickGap={42}
               tickFormatter={(d) => {
                 if (typeof d !== 'string') return d;
+                if (d.startsWith('__spacer_')) return '';
                 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
                 if (d.length >= 10) {
                   const yr = d.slice(0, 4);
@@ -781,6 +966,8 @@ export function VolumeCandleChart({
               <ReferenceArea
                 x1={measurement.first.date}
                 x2={measurement.second.date}
+                y1={Math.min(measurement.first.close, measurement.second.close)}
+                y2={Math.max(measurement.first.close, measurement.second.close)}
                 fill={measurement.pct >= 0 ? '#00E5A3' : '#FF4D6D'}
                 fillOpacity={0.14}
                 stroke={measurement.pct >= 0 ? '#00E5A3' : '#FF4D6D'}
@@ -803,6 +990,49 @@ export function VolumeCandleChart({
                 strokeOpacity={0.7}
               />
             ))}
+
+            {/* User-drawn Support / Resistance / Trendlines */}
+            {drawnLines.map((ln) => {
+              const seg = clipLineToVisible(ln.p1, ln.p2);
+              if (!seg) return null;
+              const visMaxIdx = visStartIdx + realBarCount - 1;
+              return (
+                <React.Fragment key={ln.id}>
+                  <ReferenceLine
+                    segment={seg}
+                    stroke="#F59E0B"
+                    strokeWidth={2}
+                    ifOverflow="extendDomain"
+                  />
+                  {ln.p1.index >= visStartIdx && ln.p1.index <= visMaxIdx && (
+                    <ReferenceDot x={ln.p1.date} y={ln.p1.price} r={3.5} fill="#FBBF24" stroke="#0B1120" strokeWidth={1.5} />
+                  )}
+                  {ln.p2.index >= visStartIdx && ln.p2.index <= visMaxIdx && (
+                    <ReferenceDot x={ln.p2.date} y={ln.p2.price} r={3.5} fill="#FBBF24" stroke="#0B1120" strokeWidth={1.5} />
+                  )}
+                </React.Fragment>
+              );
+            })}
+
+            {/* Live Preview Line while placing 2nd point */}
+            {drawMode && draftPoint && hoveredCandle && crosshair?.price != null && (() => {
+              const hIdx = data.findIndex((item) => item.date === hoveredCandle.date);
+              if (hIdx === -1) return null;
+              const seg = clipLineToVisible(draftPoint, { date: hoveredCandle.date, price: crosshair.price, index: hIdx });
+              if (!seg) return null;
+              return (
+                <>
+                  <ReferenceLine
+                    segment={seg}
+                    stroke="#FBBF24"
+                    strokeWidth={1.75}
+                    strokeDasharray="4 4"
+                    ifOverflow="extendDomain"
+                  />
+                  <ReferenceDot x={draftPoint.date} y={draftPoint.price} r={4} fill="#FBBF24" stroke="#0B1120" strokeWidth={1.5} />
+                </>
+              );
+            })()}
 
             {chartStyle === 'line' ? (
               <Line type="monotone" dataKey="close" name="Close" stroke="#F8FAFC" strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} />
@@ -865,26 +1095,28 @@ export function VolumeCandleChart({
             >
               {crosshair.price.toFixed(2)}
             </Box>
-            <Box
-              sx={{
-                position: 'absolute',
-                left: Math.max(8, crosshair.x - 46),
-                bottom: 22,
-                px: 0.85,
-                py: 0.2,
-                borderRadius: 0.75,
-                bgcolor: '#0F172A',
-                border: '1px solid rgba(148, 163, 184, 0.45)',
-                color: '#F8FAFC',
-                fontSize: '0.7rem',
-                fontWeight: 700,
-                whiteSpace: 'nowrap',
-                pointerEvents: 'none',
-                zIndex: 6,
-              }}
-            >
-              {crosshair.dateLabel}
-            </Box>
+            {crosshair.dateLabel && (
+              <Box
+                sx={{
+                  position: 'absolute',
+                  left: Math.max(8, crosshair.x - 46),
+                  bottom: 22,
+                  px: 0.85,
+                  py: 0.2,
+                  borderRadius: 0.75,
+                  bgcolor: '#0F172A',
+                  border: '1px solid rgba(148, 163, 184, 0.45)',
+                  color: '#F8FAFC',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  whiteSpace: 'nowrap',
+                  pointerEvents: 'none',
+                  zIndex: 6,
+                }}
+              >
+                {crosshair.dateLabel}
+              </Box>
+            )}
           </>
         )}
       </Box>
