@@ -53,7 +53,7 @@ export const App = () => {
   const [currentTab, setCurrentTab] = useState(15);
   const [selectedStock, setSelectedStock] = useState('RELIANCE');
   const [candidates, setCandidates] = useState([]);
-  const [notification, setNotification] = useState(null);
+  const [notification, setNotification] = useState(null); // { message, severity } or string
   const [globalChartStock, setGlobalChartStock] = useState(null);
   const [globalChartData, setGlobalChartData] = useState([]);
   const [globalChartLoading, setGlobalChartLoading] = useState(false);
@@ -113,11 +113,25 @@ export const App = () => {
   useEffect(() => {
     const onExpired = () => {
       setAuth(null);
-      setNotification('Session expired. Please login again.');
+      setNotification({
+        message: 'Session expired or token invalid. Please login again (or refresh the page).',
+        severity: 'warning',
+      });
+    };
+    const onApiError = (e) => {
+      const detail = e?.detail || {};
+      setNotification({
+        message: detail.message || 'Request failed. Please refresh or try again.',
+        severity: detail.severity || 'error',
+      });
     };
     installGlobalSecurityInterceptors(onExpired);
     window.addEventListener('auth:session-expired', onExpired);
-    return () => window.removeEventListener('auth:session-expired', onExpired);
+    window.addEventListener('api:error', onApiError);
+    return () => {
+      window.removeEventListener('auth:session-expired', onExpired);
+      window.removeEventListener('api:error', onApiError);
+    };
   }, []);
 
   const handleLogout = () => {
@@ -140,8 +154,10 @@ export const App = () => {
   };
 
   useEffect(() => {
-    loadCandidates();
-  }, []);
+    if (auth?.accessToken) {
+      loadCandidates();
+    }
+  }, [auth?.accessToken]);
 
   // Technical Stock Selection -> Navigates to Technical Detail (Tab 2)
   const handleSelectTechnicalStock = (symbol) => {
@@ -299,13 +315,6 @@ export const App = () => {
           )}
         </Box>
 
-        <Snackbar
-          open={Boolean(notification)}
-          autoHideDuration={5000}
-          onClose={() => setNotification(null)}
-          message={notification}
-        />
-
         {/* Global Search Full-Screen Quick Chart Modal */}
         <Dialog
           open={Boolean(globalChartStock)}
@@ -441,6 +450,26 @@ export const App = () => {
         </Dialog>
       </Box>
       )}
+      <Snackbar
+        open={Boolean(notification)}
+        autoHideDuration={7000}
+        onClose={() => setNotification(null)}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+      >
+        <Alert
+          onClose={() => setNotification(null)}
+          severity={typeof notification === 'object' ? notification?.severity || 'info' : 'info'}
+          variant="filled"
+          action={
+            <Button color="inherit" size="small" onClick={() => window.location.reload()} sx={{ fontWeight: 700 }}>
+              Refresh
+            </Button>
+          }
+          sx={{ width: '100%', boxShadow: 6, fontWeight: 600 }}
+        >
+          {typeof notification === 'object' ? notification?.message : notification}
+        </Alert>
+      </Snackbar>
     </ThemeProvider>
   );
 };

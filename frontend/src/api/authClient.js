@@ -81,7 +81,14 @@ function attachSecurityToInstance(instance) {
                 originalRequest.headers.Authorization = `Bearer ${token}`;
                 resolve(instance(originalRequest));
               },
-              (err) => reject(err)
+              (err) => {
+                if (err && originalRequest) {
+                  try {
+                    err.config = originalRequest;
+                  } catch (_) {}
+                }
+                reject(err);
+              }
             );
           });
         }
@@ -97,6 +104,11 @@ function attachSecurityToInstance(instance) {
           return instance(originalRequest);
         } catch (refreshErr) {
           isRefreshing = false;
+          if (refreshErr && originalRequest) {
+            try {
+              refreshErr.config = originalRequest;
+            } catch (_) {}
+          }
           onRefreshFailed(refreshErr);
           clearAuth();
           sessionExpiredCallback?.();

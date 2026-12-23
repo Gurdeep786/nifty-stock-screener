@@ -17,7 +17,6 @@ import {
   Legend,
   Line,
   ReferenceArea,
-  ReferenceDot,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip as RechartsTooltip,
@@ -218,10 +217,12 @@ export function VolumeCandleChart({
   // 2-Point Percentage Measurement Tool state
   const [measureMode, setMeasureMode] = useState(false);
   const [measurePoints, setMeasurePoints] = useState([]); // [ { date, close, index }, ... ]
-  // Support/Resistance / Trendline Drawing Tool state
+  // Support/Resistance / Trendline Drawing Tool state (stored in continuous world coords: { gIdx, price })
   const [drawMode, setDrawMode] = useState(false);
-  const [drawnLines, setDrawnLines] = useState([]); // [ { id, p1: { date, price, index }, p2: { date, price, index } } ]
+  const [drawnLines, setDrawnLines] = useState([]); // [ { id, p1: { gIdx, price }, p2: { gIdx, price } } ]
   const [draftPoint, setDraftPoint] = useState(null);
+  const [drawHoverPt, setDrawHoverPt] = useState(null);
+  const [plotResizeTick, setPlotResizeTick] = useState(0);
   const [hoveredCandle, setHoveredCandle] = useState(null);
   const [crosshair, setCrosshair] = useState(null); // { x, y, dateLabel, price }
   const [yOffset, setYOffset] = useState(0);
@@ -231,22 +232,49 @@ export function VolumeCandleChart({
   const chartContainerRef = useRef(null);
   const lastClientYRef = useRef(null);
 
-  const getExactPriceFromClientY = (clientY) => {
+  const getPlotBox = () => {
     const container = chartContainerRef.current;
-    if (!container || clientY == null || !Number.isFinite(yMin) || !Number.isFinite(yMax) || yMax <= yMin) {
+    if (!container) return null;
+    const containerRect = container.getBoundingClientRect();
+    const gridEl = container.querySelector('.recharts-cartesian-grid');
+    const yAxisEl = container.querySelector('.recharts-yAxis .recharts-cartesian-axis-line');
+    const gridRect = gridEl ? gridEl.getBoundingClientRect() : null;
+    const yRect = yAxisEl ? yAxisEl.getBoundingClientRect() : null;
+    const top =
+      yRect && yRect.height > 10
+        ? yRect.top
+        : gridRect && gridRect.height > 10
+        ? gridRect.top
+        : containerRect.top + 34;
+    const height =
+      yRect && yRect.height > 10
+        ? yRect.height
+        : gridRect && gridRect.height > 10
+        ? gridRect.height
+        : Math.max(1, containerRect.height - 88);
+    const left = gridRect && gridRect.width > 10 ? gridRect.left : containerRect.left + 4;
+    const width = gridRect && gridRect.width > 10 ? gridRect.width : Math.max(1, containerRect.width - 76);
+    return {
+      clientLeft: left,
+      clientTop: top,
+      relLeft: left - containerRect.left,
+      relTop: top - containerRect.top,
+      width,
+      height,
+      containerWidth: containerRect.width,
+      containerHeight: containerRect.height,
+    };
+  };
+
+  const getExactPriceFromClientY = (clientY) => {
+    const box = getPlotBox();
+    if (!box || clientY == null || !Number.isFinite(yMin) || !Number.isFinite(yMax) || yMax <= yMin) {
       return null;
     }
-    const containerRect = container.getBoundingClientRect();
-    const axisLine =
-      container.querySelector('.recharts-yAxis .recharts-cartesian-axis-line') ||
-      container.querySelector('.recharts-cartesian-grid');
-    const plotRect = axisLine ? axisLine.getBoundingClientRect() : null;
-    const top = plotRect && plotRect.height > 10 ? plotRect.top : containerRect.top + 34;
-    const height = plotRect && plotRect.height > 10 ? plotRect.height : Math.max(1, containerRect.height - 88);
-    const clampedClientY = Math.max(top, Math.min(top + height, clientY));
-    const ratio = (clampedClientY - top) / height;
+    const clampedClientY = Math.max(box.clientTop, Math.min(box.clientTop + box.height, clientY));
+    const ratio = (clampedClientY - box.clientTop) / box.height;
     const price = yMax - ratio * (yMax - yMin);
-    const relY = clampedClientY - containerRect.top;
+    const relY = clampedClientY - box.clientTop + box.relTop;
     return { price, relY };
   };
 
@@ -257,7 +285,16 @@ export function VolumeCandleChart({
     setMeasurePoints([]);
     setDrawnLines([]);
     setDraftPoint(null);
+    setDrawHoverPt(null);
   }, [data]);
+
+  useEffect(() => {
+    const el = chartContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setPlotResizeTick((t) => t + 1));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const toggleMA = (key) => {
     setActiveMAs((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
@@ -291,24 +328,13 @@ export function VolumeCandleChart({
   };
 
   const handleChartClick = (state) => {
-    if (!measureMode && !drawMode) return;
+    if (!measureMode) return;
     const clicked = state?.activePayload?.[0]?.payload;
     if (!clicked || clicked.isSpacer) return;
     const idx = data.findIndex((item) => item.date === clicked.date);
     if (idx === -1) return;
     const mapped = getExactPriceFromClientY(lastClientYRef.current);
     const exactPrice = mapped ? mapped.price : crosshair?.price != null ? Number(crosshair.price) : Number(clicked.close);
-
-    if (drawMode) {
-      const pt = { date: clicked.date, price: exactPrice, index: idx };
-      if (!draftPoint) {
-        setDraftPoint(pt);
-      } else {
-        setDrawnLines((prev) => [...prev, { id: Date.now() + Math.random(), p1: draftPoint, p2: pt }]);
-        setDraftPoint(null);
-      }
-      return;
-    }
 
     const point = { date: clicked.date, close: exactPrice, index: idx };
     setMeasurePoints((prev) => {
@@ -334,9 +360,9 @@ export function VolumeCandleChart({
     return { first, second, diff, pct, bars, days };
   }, [measurePoints]);
 
-  const { enrichedData, realBarCount, avgVol30, yMin, yMax, visStartIdx } = useMemo(() => {
+  const { enrichedData, realBarCount, leftSpacerCount, avgVol30, yMin, yMax, visStartIdx } = useMemo(() => {
     if (!data || !data.length) {
-      return { enrichedData: [], realBarCount: 0, avgVol30: 0, yMin: 'auto', yMax: 'auto', visStartIdx: 0 };
+      return { enrichedData: [], realBarCount: 0, leftSpacerCount: 0, avgVol30: 0, yMin: 'auto', yMax: 'auto', visStartIdx: 0 };
     }
     const total = data.length;
     const safeVisible = Math.max(10, Math.min(visibleCount, total));
@@ -385,6 +411,7 @@ export function VolumeCandleChart({
     return {
       enrichedData: mapped,
       realBarCount: sliced.length,
+      leftSpacerCount: missingLeft,
       avgVol30: Math.round(meanVol),
       yMin: typeof baseMin === 'number' ? Math.round((baseMin + yOffset) * 100) / 100 : baseMin,
       yMax: typeof baseMax === 'number' ? Math.round((baseMax + yOffset) * 100) / 100 : baseMax,
@@ -392,27 +419,31 @@ export function VolumeCandleChart({
     };
   }, [data, visibleCount, endOffset, yOffset]);
 
-  const clipLineToVisible = (p1, p2) => {
-    if (!p1 || !p2 || !realBarCount) return null;
-    const minI = visStartIdx;
-    const maxI = visStartIdx + realBarCount - 1;
-    const a = p1.index <= p2.index ? p1 : p2;
-    const b = p1.index <= p2.index ? p2 : p1;
-    if (b.index < minI || a.index > maxI) return null;
-    const c1Idx = Math.max(minI, a.index);
-    const c2Idx = Math.min(maxI, b.index);
-    let y1 = a.price;
-    let y2 = b.price;
-    if (a.index !== b.index) {
-      const t1 = (c1Idx - a.index) / (b.index - a.index);
-      const t2 = (c2Idx - a.index) / (b.index - a.index);
-      y1 = a.price + t1 * (b.price - a.price);
-      y2 = a.price + t2 * (b.price - a.price);
-    }
-    return [
-      { x: data[c1Idx].date, y: y1 },
-      { x: data[c2Idx].date, y: y2 },
-    ];
+  const globalStartIdx = visStartIdx - leftSpacerCount;
+  const totalVisibleSlots = enrichedData.length;
+
+  const clientToWorld = (clientX, clientY) => {
+    const box = getPlotBox();
+    if (!box || !Number.isFinite(yMin) || !Number.isFinite(yMax) || yMax <= yMin || !totalVisibleSlots) return null;
+    const clampedX = Math.max(box.clientLeft, Math.min(box.clientLeft + box.width, clientX));
+    const clampedY = Math.max(box.clientTop, Math.min(box.clientTop + box.height, clientY));
+    const xRatio = (clampedX - box.clientLeft) / box.width;
+    const yRatio = (clampedY - box.clientTop) / box.height;
+    const gIdx = globalStartIdx + xRatio * totalVisibleSlots - 0.5;
+    const price = yMax - yRatio * (yMax - yMin);
+    return {
+      gIdx,
+      price,
+      relX: clampedX - box.clientLeft + box.relLeft,
+      relY: clampedY - box.clientTop + box.relTop,
+    };
+  };
+
+  const worldToRel = (pt, box) => {
+    if (!pt || !box || !Number.isFinite(yMin) || !Number.isFinite(yMax) || yMax <= yMin || !totalVisibleSlots) return null;
+    const x = box.relLeft + ((pt.gIdx - globalStartIdx + 0.5) / totalVisibleSlots) * box.width;
+    const y = box.relTop + ((yMax - pt.price) / (yMax - yMin)) * box.height;
+    return { x, y };
   };
 
   const lastRealCandle = useMemo(() => {
@@ -753,17 +784,20 @@ export function VolumeCandleChart({
           <Typography variant="caption" sx={{ color: draftPoint ? '#FBBF24' : '#94A3B8' }}>
             {draftPoint ? (
               <>
-                Start: <strong>{draftPoint.date}</strong> (₹{draftPoint.price.toFixed(2)}) — move cursor &amp; click <strong>second point</strong> to place line.
+                Start: <strong>₹{draftPoint.price.toFixed(2)}</strong> — move cursor anywhere &amp; click <strong>second point</strong> to place line.
               </>
             ) : (
-              <>Click any <strong>first point</strong> on the chart to draw a support, resistance, or trendline...</>
+              <>Click anywhere (candles or empty space) to draw a support, resistance, or trendline...</>
             )}
           </Typography>
           {draftPoint && (
             <Chip
               size="small"
               label="Cancel"
-              onClick={() => setDraftPoint(null)}
+              onClick={() => {
+                setDraftPoint(null);
+                setDrawHoverPt(null);
+              }}
               sx={{ height: 20, fontSize: '0.68rem', color: '#CBD5E1' }}
             />
           )}
@@ -794,6 +828,22 @@ export function VolumeCandleChart({
         onClickCapture={(e) => {
           lastClientYRef.current = e.clientY;
         }}
+        onClick={(e) => {
+          if (!drawMode) return;
+          const pt = clientToWorld(e.clientX, e.clientY);
+          if (!pt) return;
+          if (!draftPoint) {
+            setDraftPoint({ gIdx: pt.gIdx, price: pt.price });
+            setDrawHoverPt(pt);
+          } else {
+            setDrawnLines((prev) => [
+              ...prev,
+              { id: Date.now() + Math.random(), p1: draftPoint, p2: { gIdx: pt.gIdx, price: pt.price } },
+            ]);
+            setDraftPoint(null);
+            setDrawHoverPt(null);
+          }
+        }}
         onMouseDown={(e) => {
           lastClientYRef.current = e.clientY;
           if (e.button !== 0 || measureMode || drawMode) return;
@@ -802,9 +852,22 @@ export function VolumeCandleChart({
         }}
         onMouseMove={(e) => {
           lastClientYRef.current = e.clientY;
-          const mapped = getExactPriceFromClientY(e.clientY);
-          if (mapped) {
-            setCrosshair((prev) => (prev ? { ...prev, y: mapped.relY, price: mapped.price } : prev));
+          if (drawMode) {
+            const wpt = clientToWorld(e.clientX, e.clientY);
+            if (wpt) {
+              setDrawHoverPt(wpt);
+              setCrosshair((prev) => ({
+                x: wpt.relX,
+                y: wpt.relY,
+                dateLabel: prev?.dateLabel || '',
+                price: wpt.price,
+              }));
+            }
+          } else {
+            const mapped = getExactPriceFromClientY(e.clientY);
+            if (mapped) {
+              setCrosshair((prev) => (prev ? { ...prev, y: mapped.relY, price: mapped.price } : prev));
+            }
           }
           if (!dragRef.current.active) return;
           const width = e.currentTarget.clientWidth || 800;
@@ -827,6 +890,7 @@ export function VolumeCandleChart({
         onMouseLeave={() => {
           dragRef.current.active = false;
           setIsDragging(false);
+          setDrawHoverPt(null);
         }}
         sx={{
           position: 'relative',
@@ -991,49 +1055,6 @@ export function VolumeCandleChart({
               />
             ))}
 
-            {/* User-drawn Support / Resistance / Trendlines */}
-            {drawnLines.map((ln) => {
-              const seg = clipLineToVisible(ln.p1, ln.p2);
-              if (!seg) return null;
-              const visMaxIdx = visStartIdx + realBarCount - 1;
-              return (
-                <React.Fragment key={ln.id}>
-                  <ReferenceLine
-                    segment={seg}
-                    stroke="#F59E0B"
-                    strokeWidth={2}
-                    ifOverflow="extendDomain"
-                  />
-                  {ln.p1.index >= visStartIdx && ln.p1.index <= visMaxIdx && (
-                    <ReferenceDot x={ln.p1.date} y={ln.p1.price} r={3.5} fill="#FBBF24" stroke="#0B1120" strokeWidth={1.5} />
-                  )}
-                  {ln.p2.index >= visStartIdx && ln.p2.index <= visMaxIdx && (
-                    <ReferenceDot x={ln.p2.date} y={ln.p2.price} r={3.5} fill="#FBBF24" stroke="#0B1120" strokeWidth={1.5} />
-                  )}
-                </React.Fragment>
-              );
-            })}
-
-            {/* Live Preview Line while placing 2nd point */}
-            {drawMode && draftPoint && hoveredCandle && crosshair?.price != null && (() => {
-              const hIdx = data.findIndex((item) => item.date === hoveredCandle.date);
-              if (hIdx === -1) return null;
-              const seg = clipLineToVisible(draftPoint, { date: hoveredCandle.date, price: crosshair.price, index: hIdx });
-              if (!seg) return null;
-              return (
-                <>
-                  <ReferenceLine
-                    segment={seg}
-                    stroke="#FBBF24"
-                    strokeWidth={1.75}
-                    strokeDasharray="4 4"
-                    ifOverflow="extendDomain"
-                  />
-                  <ReferenceDot x={draftPoint.date} y={draftPoint.price} r={4} fill="#FBBF24" stroke="#0B1120" strokeWidth={1.5} />
-                </>
-              );
-            })()}
-
             {chartStyle === 'line' ? (
               <Line type="monotone" dataKey="close" name="Close" stroke="#F8FAFC" strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} />
             ) : (
@@ -1061,6 +1082,76 @@ export function VolumeCandleChart({
             ))}
           </ComposedChart>
         </ResponsiveContainer>
+
+        {/* Free-Anywhere SVG Overlay for Drawn Support/Resistance/Trendlines (including extreme right empty area) */}
+        {(drawnLines.length > 0 || (drawMode && draftPoint)) && (() => {
+          void plotResizeTick;
+          const box = getPlotBox();
+          if (!box) return null;
+          return (
+            <svg
+              width={box.containerWidth}
+              height={box.containerHeight}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                pointerEvents: 'none',
+                zIndex: 5,
+                overflow: 'hidden',
+              }}
+            >
+              <defs>
+                <clipPath id="chart-plot-clip">
+                  <rect x={box.relLeft} y={box.relTop} width={box.width} height={box.height} />
+                </clipPath>
+              </defs>
+              <g clipPath="url(#chart-plot-clip)">
+                {drawnLines.map((ln) => {
+                  const p1 = worldToRel(ln.p1, box);
+                  const p2 = worldToRel(ln.p2, box);
+                  if (!p1 || !p2) return null;
+                  return (
+                    <g key={ln.id}>
+                      <line
+                        x1={p1.x}
+                        y1={p1.y}
+                        x2={p2.x}
+                        y2={p2.y}
+                        stroke="#F59E0B"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                      />
+                      <circle cx={p1.x} cy={p1.y} r={3.5} fill="#FBBF24" stroke="#0B1120" strokeWidth={1.5} />
+                      <circle cx={p2.x} cy={p2.y} r={3.5} fill="#FBBF24" stroke="#0B1120" strokeWidth={1.5} />
+                    </g>
+                  );
+                })}
+                {drawMode && draftPoint && (() => {
+                  const p1 = worldToRel(draftPoint, box);
+                  const p2 = drawHoverPt ? worldToRel(drawHoverPt, box) : null;
+                  if (!p1) return null;
+                  return (
+                    <g>
+                      {p2 && (
+                        <line
+                          x1={p1.x}
+                          y1={p1.y}
+                          x2={p2.x}
+                          y2={p2.y}
+                          stroke="#FBBF24"
+                          strokeWidth={1.85}
+                          strokeDasharray="5 4"
+                          strokeLinecap="round"
+                        />
+                      )}
+                      <circle cx={p1.x} cy={p1.y} r={4} fill="#FBBF24" stroke="#0B1120" strokeWidth={1.5} />
+                    </g>
+                  );
+                })()}
+              </g>
+            </svg>
+          );
+        })()}
 
         {/* Groww-style Crosshair Horizontal Line + Axis Pill Badges */}
         {crosshair && (
