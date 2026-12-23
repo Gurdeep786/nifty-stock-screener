@@ -13,6 +13,8 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import BookmarkIcon from '@mui/icons-material/Bookmark';
 import AddIcon from '@mui/icons-material/Add';
@@ -54,6 +56,8 @@ export function WatchlistPage() {
   const [chartError, setChartError] = useState(null);
   const [selectedStockMeta, setSelectedStockMeta] = useState(null);
   const [chartInterval, setChartInterval] = useState('1d');
+  const muiTheme = useTheme();
+  const isMobile = useMediaQuery(muiTheme.breakpoints.down('sm'));
   const [chartFullScreen, setChartFullScreen] = useState(false);
   const [chartLightMode, setChartLightMode] = useState(() => localStorage.getItem('nifty_chart_light') === 'true');
   const toggleChartLightMode = () => {
@@ -330,8 +334,10 @@ export function WatchlistPage() {
     []
   );
 
+  const memoizedRows = useMemo(() => items || [], [items]);
+
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <Box sx={{ p: { xs: 1.5, sm: 2, md: 3 }, maxWidth: 1680, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
       <Paper sx={{ p: 2, borderRadius: 2, bgcolor: '#0B1222', border: '1px solid rgba(148,163,184,0.16)' }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, mb: 1.5 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -423,7 +429,7 @@ export function WatchlistPage() {
       <Paper sx={{ borderRadius: 2, overflow: 'hidden', bgcolor: '#0B1222', border: '1px solid rgba(148,163,184,0.16)' }}>
         <MaterialReactTable
           columns={columns}
-          data={items}
+          data={memoizedRows}
           state={{ isLoading: loading }}
           enableDensityToggle={false}
           initialState={{ density: 'compact', pagination: { pageSize: 25, pageIndex: 0 } }}
@@ -442,16 +448,16 @@ export function WatchlistPage() {
         }}
         maxWidth="lg"
         fullWidth
-        fullScreen={chartFullScreen}
+        fullScreen={chartFullScreen || isMobile}
         PaperProps={{
           sx: {
             bgcolor: '#0A101D',
             border: '1px solid rgba(56,189,248,0.28)',
-            borderRadius: chartFullScreen ? 0 : 2.5,
+            borderRadius: chartFullScreen || isMobile ? 0 : 2.5,
           },
         }}
       >
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.75, px: 2 }}>
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, py: 0.75, px: { xs: 1.25, sm: 2 } }}>
           <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
             <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
               {chartSymbol} {selectedStockMeta?.company_name ? `(${selectedStockMeta.company_name})` : ''}
@@ -563,8 +569,8 @@ export function WatchlistPage() {
           ) : (
             <VolumeCandleChart
               data={chartData}
-              priceHeight={chartFullScreen ? 520 : 380}
-              volumeHeight={chartFullScreen ? 150 : 120}
+              priceHeight={isMobile ? Math.max(300, window.innerHeight - 280) : chartFullScreen ? 520 : 380}
+              volumeHeight={isMobile ? 110 : chartFullScreen ? 150 : 120}
               interval={chartInterval}
               onIntervalChange={(tf) => fetchChartCandles(chartSymbol, tf)}
             />

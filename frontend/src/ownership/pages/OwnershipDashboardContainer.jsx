@@ -19,7 +19,7 @@ export const OwnershipDashboardContainer = ({ onSelectStock }) => {
       <Paper
         elevation={0}
         sx={{
-          px: 3,
+          px: { xs: 1, sm: 3 },
           pt: 1,
           borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
           backgroundColor: '#0F172A'

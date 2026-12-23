@@ -66,8 +66,8 @@ export const StrategyConfigPage = ({ themeMode, onChangeTheme }) => {
   };
 
   return (
-    <Box sx={{ p: 3, maxWidth: 900, mx: 'auto' }}>
-      <Paper sx={{ p: 2.5, mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderRadius: 2 }}>
+    <Box sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 900, mx: 'auto' }}>
+      <Paper sx={{ p: { xs: 2, sm: 2.5 }, mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, borderRadius: 2 }}>
         <Box>
           <Typography variant="subtitle1" fontWeight={700}>Appearance &amp; Theme</Typography>
           <Typography variant="body2" color="text.secondary">Switch between Midnight, White Creamy, and Dark Mode</Typography>

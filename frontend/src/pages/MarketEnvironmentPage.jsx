@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -139,29 +139,48 @@ export function MarketEnvironmentPage({ onOpenScreener, userName }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const abortRef = useRef(null);
+  const reqIdRef = useRef(0);
 
   const loadEnvironment = async (forceRefresh = false, targetLimit = limit) => {
+    const reqId = ++reqIdRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const res = await customScanApi.getMarketEnvironment(targetLimit, forceRefresh);
+      const res = await customScanApi.getMarketEnvironment(targetLimit, forceRefresh, controller.signal);
+      if (reqIdRef.current !== reqId || controller.signal.aborted) return;
       setData(res);
     } catch (err) {
-      setError(err?.response?.data?.detail || err?.message || 'Failed to load market environment.');
+      if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || controller.signal.aborted) {
+        return;
+      }
+      if (reqIdRef.current === reqId) {
+        setError(err?.response?.data?.detail || err?.message || 'Failed to load market environment.');
+      }
     } finally {
-      setLoading(false);
+      if (reqIdRef.current === reqId) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     loadEnvironment(false, limit);
+    return () => {
+      reqIdRef.current += 1;
+      abortRef.current?.abort();
+    };
   }, [limit]);
 
   const regimeColor =
     data?.regime === 'RISK-ON' ? '#00E5A3' : data?.regime === 'RISK-OFF' ? '#F87171' : '#FBBF24';
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+    <Box sx={{ p: { xs: 1.5, sm: 2.5, md: 3 }, maxWidth: 1680, mx: 'auto', display: 'flex', flexDirection: 'column', gap: { xs: 2, md: 2.5 } }}>
       {/* Hero Regime Banner */}
       <Paper
         elevation={0}
@@ -180,7 +199,7 @@ export function MarketEnvironmentPage({ onOpenScreener, userName }) {
         <Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, mb: 0.5, flexWrap: 'wrap' }}>
             <SpeedIcon sx={{ color: regimeColor, fontSize: 24 }} />
-            <Typography variant="h5" sx={{ fontWeight: 800, color: '#F8FAFC', letterSpacing: '-0.02em' }}>
+            <Typography variant="h5" sx={{ fontWeight: 800, color: '#F8FAFC', letterSpacing: '-0.02em', fontSize: { xs: '1.15rem', sm: '1.35rem', md: '1.5rem' } }}>
               Welcome, {userName || 'Trader'} — Market Environment
             </Typography>
             {data && (
@@ -336,7 +355,7 @@ export function MarketEnvironmentPage({ onOpenScreener, userName }) {
                 color: data.advancing_count >= data.declining_count ? '#00E5A3' : '#F87171',
               },
             ].map((kpi, idx) => (
-              <Grid item xs={12} sm={6} md={2.4} key={idx}>
+              <Grid item xs={6} sm={4} md={2.4} key={idx}>
                 <Paper
                   elevation={0}
                   sx={{

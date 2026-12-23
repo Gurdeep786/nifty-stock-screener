@@ -892,11 +892,54 @@ export function VolumeCandleChart({
           setIsDragging(false);
           setDrawHoverPt(null);
         }}
+        onTouchStart={(e) => {
+          if (e.touches.length !== 1) return;
+          const t = e.touches[0];
+          lastClientYRef.current = t.clientY;
+          if (measureMode || drawMode) return;
+          dragRef.current = { active: true, startX: t.clientX, startY: t.clientY, startOffset: endOffset, startYOffset: yOffset };
+          setIsDragging(true);
+        }}
+        onTouchMove={(e) => {
+          if (e.touches.length !== 1) return;
+          const t = e.touches[0];
+          lastClientYRef.current = t.clientY;
+          if (drawMode) {
+            const wpt = clientToWorld(t.clientX, t.clientY);
+            if (wpt) {
+              setDrawHoverPt(wpt);
+              setCrosshair((prev) => ({
+                x: wpt.relX,
+                y: wpt.relY,
+                dateLabel: prev?.dateLabel || '',
+                price: wpt.price,
+              }));
+            }
+          }
+          if (!dragRef.current.active) return;
+          const width = e.currentTarget.clientWidth || 360;
+          const dx = t.clientX - dragRef.current.startX;
+          const barsDelta = Math.round((dx / width) * visibleCount);
+          const nextOffset = Math.max(minPanOffset, Math.min(maxPanOffset, dragRef.current.startOffset + barsDelta));
+          setEndOffset(nextOffset);
+
+          if (typeof yMin === 'number' && typeof yMax === 'number' && yMax > yMin) {
+            const dy = t.clientY - dragRef.current.startY;
+            const priceSpan = yMax - yMin;
+            const priceDelta = (dy / Math.max(1, priceHeight - 60)) * priceSpan;
+            setYOffset(dragRef.current.startYOffset + priceDelta);
+          }
+        }}
+        onTouchEnd={() => {
+          dragRef.current.active = false;
+          setIsDragging(false);
+        }}
         sx={{
           position: 'relative',
           width: '100%',
           height: priceHeight,
           userSelect: 'none',
+          touchAction: 'none',
           cursor: measureMode || drawMode ? 'crosshair' : isDragging ? 'grabbing' : 'grab',
         }}
       >
@@ -906,20 +949,21 @@ export function VolumeCandleChart({
             sx={{
               position: 'absolute',
               top: 6,
-              left: 10,
+              left: { xs: 4, sm: 10 },
+              right: { xs: 64, sm: 'auto' },
               zIndex: 5,
               pointerEvents: 'none',
               display: 'flex',
               alignItems: 'center',
               flexWrap: 'wrap',
-              gap: 1.25,
-              px: 1.2,
+              gap: { xs: 0.75, sm: 1.25 },
+              px: { xs: 0.85, sm: 1.2 },
               py: 0.45,
               borderRadius: 1,
               bgcolor: 'rgba(11, 18, 34, 0.78)',
               border: '1px solid rgba(148, 163, 184, 0.16)',
               backdropFilter: 'blur(4px)',
-              fontSize: '0.73rem',
+              fontSize: { xs: '0.64rem', sm: '0.73rem' },
             }}
           >
             <span style={{ color: '#94A3B8', fontWeight: 600 }}>{activeCandle.date}</span>

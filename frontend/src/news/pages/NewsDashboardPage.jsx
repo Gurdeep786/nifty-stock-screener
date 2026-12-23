@@ -152,12 +152,12 @@ export const NewsDashboardPage = ({ onSelectStock }) => {
   const breakingEvents = data?.breaking_events || [];
 
   return (
-    <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 1400, mx: 'auto' }}>
+    <Box sx={{ p: { xs: 1.5, sm: 2, md: 3 }, maxWidth: 1400, mx: 'auto' }}>
       {/* Top Header Banner */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, flexWrap: 'wrap', gap: 2 }}>
         <Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography variant="h5" fontWeight={800}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+            <Typography variant="h5" fontWeight={800} sx={{ fontSize: { xs: '1.2rem', md: '1.5rem' } }}>
               AI News Analysis & Indian Market Intelligence
             </Typography>
             <Chip label="Live NSE/BSE & Financial Feeds" size="small" color="primary" sx={{ fontWeight: 700, fontSize: '0.75rem' }} />
@@ -167,7 +167,7 @@ export const NewsDashboardPage = ({ onSelectStock }) => {
           </Typography>
         </Box>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 2 }, flexWrap: 'wrap' }}>
           {/* Sentiment Gauge Pill */}
           <Paper
             variant="outlined"

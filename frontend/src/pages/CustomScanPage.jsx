@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -30,6 +30,8 @@ import {
   ListItemButton,
   ListItemText,
   Snackbar,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import { MaterialReactTable } from 'material-react-table';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -281,8 +283,18 @@ export function CustomScanPage() {
 
   const [hasScanned, setHasScanned] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState(null);
   const [scanData, setScanData] = useState(null);
+  const scanAbortRef = useRef(null);
+  const scanRunIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      scanRunIdRef.current += 1;
+      scanAbortRef.current?.abort();
+    };
+  }, []);
   const [resultSectorFilter, setResultSectorFilter] = useState([]);
   const [resultCapFilter, setResultCapFilter] = useState([]);
 
@@ -328,6 +340,8 @@ export function CustomScanPage() {
   const [rulesTab, setRulesTab] = useState(0);
 
   // Quick Chart Modal
+  const muiTheme = useTheme();
+  const isMobile = useMediaQuery(muiTheme.breakpoints.down('sm'));
   const [chartSymbol, setChartSymbol] = useState(null);
   const [chartFullScreen, setChartFullScreen] = useState(false);
   const [chartLightMode, setChartLightMode] = useState(() => localStorage.getItem('nifty_chart_light') === 'true');
@@ -572,10 +586,25 @@ export function CustomScanPage() {
       .filter(Boolean),
   });
 
+  const stopActiveScan = () => {
+    scanRunIdRef.current += 1;
+    scanAbortRef.current?.abort();
+    scanAbortRef.current = null;
+    setLoading(false);
+    setIsStreaming(false);
+  };
+
   const executeScan = async (forceRefresh = false, overrideParams = null) => {
+    // Cancel any previous in-flight request or chunked background stream immediately
+    const runId = ++scanRunIdRef.current;
+    scanAbortRef.current?.abort();
+    const controller = new AbortController();
+    scanAbortRef.current = controller;
+
     const activeParams = overrideParams || params;
     setHasScanned(true);
     setLoading(true);
+    setIsStreaming(false);
     setError(null);
     try {
       const payload = buildApiPayload(forceRefresh, activeParams);
@@ -587,36 +616,63 @@ export function CustomScanPage() {
         );
 
         // Chunk 1: Fast initial batch (~10-20+ results immediately)
-        const firstChunk = await customScanApi.runCustomScan({ ...payload, universe_limit: chunkLimits[0] });
+        const firstChunk = await customScanApi.runCustomScan(
+          { ...payload, universe_limit: chunkLimits[0] },
+          controller.signal
+        );
+        if (scanRunIdRef.current !== runId || controller.signal.aborted) return;
+
         setScanData(firstChunk);
         setBuilderOpen(false);
         setLoading(false);
 
         // Remaining chunks: progressively stream larger batches into the table
-        (async () => {
-          for (let i = 1; i < chunkLimits.length; i++) {
+        if (chunkLimits.length > 1) {
+          setIsStreaming(true);
+          (async () => {
             try {
-              const nextData = await customScanApi.runCustomScan({ ...payload, universe_limit: chunkLimits[i] });
-              setScanData(nextData);
-            } catch {
-              break;
+              for (let i = 1; i < chunkLimits.length; i++) {
+                if (scanRunIdRef.current !== runId || controller.signal.aborted) break;
+                try {
+                  const nextData = await customScanApi.runCustomScan(
+                    { ...payload, universe_limit: chunkLimits[i] },
+                    controller.signal
+                  );
+                  if (scanRunIdRef.current !== runId || controller.signal.aborted) break;
+                  setScanData(nextData);
+                } catch {
+                  break;
+                }
+              }
+            } finally {
+              if (scanRunIdRef.current === runId) {
+                setIsStreaming(false);
+              }
             }
-          }
-        })();
+          })();
+        }
         return;
       }
 
-      const data = await customScanApi.runCustomScan(payload);
+      const data = await customScanApi.runCustomScan(payload, controller.signal);
+      if (scanRunIdRef.current !== runId || controller.signal.aborted) return;
       setScanData(data);
       setBuilderOpen(false);
     } catch (err) {
-      setError(
-        err?.response?.data?.detail ||
-        err?.message ||
-        'Failed to run scan. Verify backend is running on port 8081.'
-      );
+      if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || controller.signal.aborted) {
+        return;
+      }
+      if (scanRunIdRef.current === runId) {
+        setError(
+          err?.response?.data?.detail ||
+          err?.message ||
+          'Failed to run scan. Verify backend is running on port 8081.'
+        );
+      }
     } finally {
-      setLoading(false);
+      if (scanRunIdRef.current === runId) {
+        setLoading(false);
+      }
     }
   };
 
@@ -1008,12 +1064,12 @@ export function CustomScanPage() {
   const mkt = scanData?.market_environment;
 
   return (
-    <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 1680, mx: 'auto', display: 'flex', flexDirection: 'column', gap: 2.2 }}>
+    <Box sx={{ p: { xs: 1.25, sm: 2, md: 3 }, maxWidth: 1680, mx: 'auto', display: 'flex', flexDirection: 'column', gap: { xs: 1.5, md: 2.2 } }}>
       {/* Clean Enterprise Screener Top Toolbar */}
       <Paper
         elevation={0}
         sx={{
-          p: 2,
+          p: { xs: 1.5, sm: 2 },
           background: 'linear-gradient(135deg, rgba(13, 21, 39, 0.96) 0%, rgba(8, 13, 27, 0.98) 100%)',
           border: '1px solid rgba(0, 194, 255, 0.2)',
           borderRadius: 2.5,
@@ -1021,25 +1077,26 @@ export function CustomScanPage() {
           flexWrap: 'wrap',
           justifyContent: 'space-between',
           alignItems: 'center',
-          gap: 2,
+          gap: { xs: 1.5, md: 2 },
         }}
       >
         <Box>
-          <Typography variant="h5" sx={{ fontWeight: 700, color: '#F8FAFC', letterSpacing: '-0.02em' }}>
+          <Typography variant="h5" sx={{ fontWeight: 700, color: '#F8FAFC', letterSpacing: '-0.02em', fontSize: { xs: '1.2rem', md: '1.5rem' } }}>
             Equity Screener
           </Typography>
-          <Typography variant="body2" sx={{ color: '#94A3B8' }}>
+          <Typography variant="body2" sx={{ color: '#94A3B8', fontSize: { xs: '0.78rem', md: '0.875rem' } }}>
             Multi-factor technical, liquidity, momentum &amp; volatility screening across NSE equities
           </Typography>
         </Box>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', width: { xs: '100%', lg: 'auto' } }}>
           <Select
             size="small"
             value={params.universe_limit}
             onChange={(e) => setField('universe_limit', Number(e.target.value))}
             sx={{
-              minWidth: 140,
+              minWidth: { xs: 'calc(50% - 4px)', sm: 140 },
+              flex: { xs: '1 1 calc(50% - 4px)', sm: '0 0 auto' },
               bgcolor: '#111A2E',
               color: '#F8FAFC',
               fontSize: '0.82rem',
@@ -1058,7 +1115,8 @@ export function CustomScanPage() {
             value={params.cap_filter || 'ALL'}
             onChange={(e) => setField('cap_filter', e.target.value)}
             sx={{
-              minWidth: 115,
+              minWidth: { xs: 'calc(50% - 4px)', sm: 115 },
+              flex: { xs: '1 1 calc(50% - 4px)', sm: '0 0 auto' },
               bgcolor: '#111A2E',
               color: '#F8FAFC',
               fontSize: '0.82rem',
@@ -1078,7 +1136,8 @@ export function CustomScanPage() {
             value={params.custom_symbols_text}
             onChange={(e) => setField('custom_symbols_text', e.target.value)}
             sx={{
-              minWidth: 210,
+              minWidth: { xs: '100%', sm: 210 },
+              flex: { xs: '1 1 100%', sm: '0 0 auto' },
               bgcolor: '#111A2E',
               '& .MuiInputBase-input': { fontSize: '0.8rem', py: 0.78 },
               '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(148,163,184,0.22)' },
@@ -1090,7 +1149,8 @@ export function CustomScanPage() {
             value={selectedPresetId}
             onChange={(e) => applyPresetById(e.target.value)}
             sx={{
-              minWidth: 215,
+              minWidth: { xs: '100%', sm: 215 },
+              flex: { xs: '1 1 100%', sm: '0 0 auto' },
               bgcolor: '#111A2E',
               color: '#F8FAFC',
               fontSize: '0.82rem',
@@ -1799,6 +1859,20 @@ export function CustomScanPage() {
                     label={`${visibleRows.length} shown / ${scanData.total_scanned} scanned`}
                     sx={{ bgcolor: 'rgba(0, 229, 163, 0.14)', color: '#00E5A3', fontWeight: 700 }}
                   />
+                  {isStreaming && (
+                    <Chip
+                      size="small"
+                      label="Streaming... (Click to Stop)"
+                      onClick={stopActiveScan}
+                      sx={{
+                        bgcolor: 'rgba(56, 189, 248, 0.16)',
+                        color: '#38BDF8',
+                        border: '1px solid rgba(56, 189, 248, 0.45)',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    />
+                  )}
                   <Tooltip title="Download styled Excel (.xlsx) matching current screen colors & filters">
                     <span>
                       <Button
@@ -2071,16 +2145,16 @@ export function CustomScanPage() {
         }}
         maxWidth="lg"
         fullWidth
-        fullScreen={chartFullScreen}
+        fullScreen={chartFullScreen || isMobile}
         PaperProps={{
           sx: {
             bgcolor: '#0F172A',
             border: '1px solid rgba(148,163,184,0.2)',
-            borderRadius: 2.5,
+            borderRadius: chartFullScreen || isMobile ? 0 : 2.5,
           },
         }}
       >
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.75, px: 2 }}>
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, py: 0.75, px: { xs: 1.25, sm: 2 } }}>
           <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
             <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
               {chartSymbol} {selectedStockMeta?.company_name ? `(${selectedStockMeta.company_name})` : ''}
@@ -2294,8 +2368,8 @@ export function CustomScanPage() {
             <Box sx={{ pt: 1 }}>
               <VolumeCandleChart
                 data={chartData}
-                priceHeight={chartFullScreen ? 520 : 340}
-                volumeHeight={chartFullScreen ? 160 : 125}
+                priceHeight={isMobile ? Math.max(300, window.innerHeight - 280) : chartFullScreen ? 520 : 340}
+                volumeHeight={isMobile ? 110 : chartFullScreen ? 160 : 125}
                 interval={chartInterval}
                 onIntervalChange={(tf) => fetchChartCandles(chartSymbol, tf)}
               />

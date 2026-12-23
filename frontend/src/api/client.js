@@ -102,16 +102,18 @@ export const customScanApi = {
     return res.data;
   },
 
-  runCustomScan: async (payload) => {
+  runCustomScan: async (payload, signal) => {
     const res = await api.post('/scan/run', payload, {
       timeout: 120000,
+      signal,
     });
     return res.data;
   },
 
-  getMarketEnvironment: async (limit = 500, forceRefresh = false) => {
+  getMarketEnvironment: async (limit = 500, forceRefresh = false, signal) => {
     const res = await api.get(`/scan/market-environment?limit=${limit}&forceRefresh=${forceRefresh}`, {
       timeout: 120000,
+      signal,
     });
     return res.data;
   },

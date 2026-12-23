@@ -21,6 +21,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 @RequiredArgsConstructor
@@ -70,6 +71,9 @@ public class CustomScanService {
     private volatile long cacheUpdatedAtMs = 0L;
     private final Map<String, StockMeta> dynamicNseUniverse = new ConcurrentHashMap<>();
     private volatile boolean nseUniverseLoaded = false;
+    private final AtomicLong activeScanSeq = new AtomicLong(0);
+    private final ConcurrentHashMap<String, CompletableFuture<Void>> inFlightFetches = new ConcurrentHashMap<>();
+    private final ExecutorService yahooPool = Executors.newFixedThreadPool(12);
 
     public List<ScanPreset> getPresets() {
         return List.of(
@@ -339,7 +343,7 @@ public class CustomScanService {
         int clampedLimit = Math.max(50, Math.min(limit, 2500));
         List<StockMeta> universe = resolveUniverse(clampedLimit, null);
         List<String> symbols = universe.stream().map(StockMeta::symbol).toList();
-        boolean fromCache = ensureMarketDataLoaded(symbols, forceRefresh);
+        boolean fromCache = ensureMarketDataLoaded(symbols, forceRefresh, -1L);
 
         List<EvaluatedStock> evaluated = new ArrayList<>();
         for (StockMeta meta : universe) {
@@ -461,12 +465,23 @@ public class CustomScanService {
     }
 
     public CustomScanResponse runCustomScan(CustomScanRequest req) {
+        long scanSeq = activeScanSeq.incrementAndGet();
         int limit = req.getUniverseLimit() != null ? req.getUniverseLimit() : 150;
         boolean forceRefresh = Boolean.TRUE.equals(req.getForceRefresh());
         List<StockMeta> universe = resolveUniverse(limit, req.getCustomSymbols());
         List<String> symbols = universe.stream().map(StockMeta::symbol).toList();
 
-        boolean fromCache = ensureMarketDataLoaded(symbols, forceRefresh);
+        boolean fromCache = ensureMarketDataLoaded(symbols, forceRefresh, scanSeq);
+        if (activeScanSeq.get() != scanSeq) {
+            log.info("Scan #{} superseded while fetching; returning empty partial response early.", scanSeq);
+            return CustomScanResponse.builder()
+                    .totalScanned(0)
+                    .totalMatched(0)
+                    .fromCache(fromCache)
+                    .cacheAgeMinutes(0.0)
+                    .results(List.of())
+                    .build();
+        }
         double cacheAgeMinutes = cacheUpdatedAtMs > 0
                 ? round1((System.currentTimeMillis() - cacheUpdatedAtMs) / 60000.0)
                 : 0.0;
@@ -707,7 +722,7 @@ public class CustomScanService {
         return points;
     }
 
-    private synchronized boolean ensureMarketDataLoaded(List<String> symbols, boolean forceRefresh) {
+    private boolean ensureMarketDataLoaded(List<String> symbols, boolean forceRefresh, long scanSeq) {
         long now = System.currentTimeMillis();
         boolean cacheFresh = cacheUpdatedAtMs > 0 && (now - cacheUpdatedAtMs) < CACHE_TTL_MS && indexBarsCache != null;
         List<String> missing = symbols.stream().filter(s -> !barsCache.containsKey(s)).toList();
@@ -717,35 +732,61 @@ public class CustomScanService {
         }
 
         List<String> toFetch = (forceRefresh || !cacheFresh) ? symbols : missing;
-        log.info("Fetching live NSE OHLCV via Yahoo Finance for {} symbols...", toFetch.size());
+        log.info("Fetching live NSE OHLCV via Yahoo Finance for {} symbols (scanSeq={})...", toFetch.size(), scanSeq);
 
-        ExecutorService pool = Executors.newFixedThreadPool(12);
-        try {
-            List<Future<?>> futures = new ArrayList<>();
-            for (String sym : toFetch) {
-                futures.add(pool.submit(() -> {
-                    List<OhlcvBar> bars = fetchYahooChart(sym + ".NS", "2y");
-                    if (bars != null && bars.size() >= 25) {
-                        barsCache.put(sym, bars);
-                    }
-                }));
+        List<CompletableFuture<Void>> awaited = new ArrayList<>(toFetch.size() + 1);
+        for (String sym : toFetch) {
+            if (scanSeq > 0 && activeScanSeq.get() != scanSeq) {
+                log.info("Scan #{} superseded before queuing remaining symbols.", scanSeq);
+                return false;
             }
-            if (forceRefresh || indexBarsCache == null || !cacheFresh) {
-                futures.add(pool.submit(() -> {
-                    List<OhlcvBar> idx = fetchYahooChart("^NSEMDCP50", "6mo");
-                    if (idx != null && !idx.isEmpty()) {
-                        indexBarsCache = idx;
-                    }
-                }));
+            CompletableFuture<Void> fut = inFlightFetches.computeIfAbsent(sym, k ->
+                    CompletableFuture.runAsync(() -> {
+                        try {
+                            if (scanSeq > 0 && activeScanSeq.get() != scanSeq) return;
+                            List<OhlcvBar> bars = fetchYahooChart(sym + ".NS", "2y");
+                            if (bars != null && bars.size() >= 25) {
+                                barsCache.put(sym, bars);
+                            }
+                        } finally {
+                            inFlightFetches.remove(sym);
+                        }
+                    }, yahooPool)
+            );
+            awaited.add(fut);
+        }
+
+        if (forceRefresh || indexBarsCache == null || !cacheFresh) {
+            CompletableFuture<Void> idxFut = inFlightFetches.computeIfAbsent("^NSEMDCP50", k ->
+                    CompletableFuture.runAsync(() -> {
+                        try {
+                            List<OhlcvBar> idx = fetchYahooChart("^NSEMDCP50", "6mo");
+                            if (idx != null && !idx.isEmpty()) {
+                                indexBarsCache = idx;
+                            }
+                        } finally {
+                            inFlightFetches.remove("^NSEMDCP50");
+                        }
+                    }, yahooPool)
+            );
+            awaited.add(idxFut);
+        }
+
+        for (CompletableFuture<Void> f : awaited) {
+            if (scanSeq > 0 && activeScanSeq.get() != scanSeq) {
+                log.info("Scan #{} superseded by newer scan #{}; stopping wait.", scanSeq, activeScanSeq.get());
+                return false;
             }
-            for (Future<?> f : futures) {
-                try {
-                    f.get(25, TimeUnit.SECONDS);
-                } catch (Exception ignored) {
-                }
+            if (Thread.currentThread().isInterrupted()) {
+                return false;
             }
-        } finally {
-            pool.shutdownNow();
+            try {
+                f.get(25, TimeUnit.SECONDS);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                return false;
+            } catch (Exception ignored) {
+            }
         }
         cacheUpdatedAtMs = System.currentTimeMillis();
         return false;
