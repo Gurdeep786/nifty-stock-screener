@@ -65,7 +65,7 @@ import {
 } from 'recharts';
 import { customScanApi, watchlistApi } from '../api/client';
 import { exportScreenerToExcel } from '../utils/excelExport';
-import { VolumeCandleChart } from '../components/VolumeCandleChart';
+import { VolumeCandleChart, calcChartAvgVol30 } from '../components/VolumeCandleChart';
 
 const INITIAL_PARAMS = {
   universe_limit: 2500,
@@ -2139,18 +2139,12 @@ export function CustomScanPage() {
       {/* Quick Chart Modal */}
       <Dialog
         open={Boolean(chartSymbol)}
-        onClose={() => {
-          setChartSymbol(null);
-          setChartFullScreen(false);
-        }}
-        maxWidth="lg"
-        fullWidth
-        fullScreen={chartFullScreen || isMobile}
+        onClose={() => setChartSymbol(null)}
+        fullScreen
         PaperProps={{
           sx: {
             bgcolor: '#0F172A',
-            border: '1px solid rgba(148,163,184,0.2)',
-            borderRadius: chartFullScreen || isMobile ? 0 : 2.5,
+            borderRadius: 0,
           },
         }}
       >
@@ -2165,7 +2159,12 @@ export function CustomScanPage() {
               </Typography>
             )}
           </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+            {chartData.length > 0 && (
+              <Typography variant="caption" sx={{ color: '#94A3B8', mr: 0.5 }}>
+                Avg Vol: <strong style={{ color: '#00C2FF' }}>{formatVolume(calcChartAvgVol30(chartData))}</strong> • {chartData.length} bars
+              </Typography>
+            )}
             <Tooltip title={chartLightMode ? 'Switch to Midnight Chart' : 'Switch to Cream & Grey Chart'}>
               <IconButton
                 size="small"
@@ -2197,25 +2196,21 @@ export function CustomScanPage() {
             >
               Add to Watchlist
             </Button>
-            <Tooltip title={chartFullScreen ? 'Exit Full Screen' : 'Full Screen'}>
-              <IconButton onClick={() => setChartFullScreen((f) => !f)} sx={{ color: '#00C2FF' }}>
-                {chartFullScreen ? <FullscreenExitIcon /> : <FullscreenIcon />}
-              </IconButton>
-            </Tooltip>
             <IconButton
-              onClick={() => {
-                setChartSymbol(null);
-                setChartFullScreen(false);
-              }}
+              onClick={() => setChartSymbol(null)}
               sx={{ color: '#94A3B8' }}
+              aria-label="Close chart"
             >
               <CloseIcon />
             </IconButton>
           </Box>
         </DialogTitle>
         <DialogContent
-          sx={
-            chartLightMode
+          sx={{
+            py: 0.5,
+            px: { xs: 1, sm: 2 },
+            overflowY: { xs: 'auto', md: 'hidden' },
+            ...(chartLightMode
               ? {
                   bgcolor: '#FFFFFF',
                   color: '#111827',
@@ -2284,8 +2279,8 @@ export function CustomScanPage() {
                   },
                   '& svg line[stroke="#FF4D6D"], & svg line[stroke="#F43F5E"], & svg line[stroke="#EF4444"]': { stroke: '#E04F33' },
                 }
-              : undefined
-          }
+              : {})
+          }}
         >
           {/* Watchlist Category Popover */}
           <Popover
@@ -2365,11 +2360,17 @@ export function CustomScanPage() {
           ) : chartError ? (
             <Alert severity="warning">{chartError}</Alert>
           ) : (
-            <Box sx={{ pt: 1 }}>
+            <Box>
               <VolumeCandleChart
                 data={chartData}
-                priceHeight={isMobile ? Math.max(300, window.innerHeight - 280) : chartFullScreen ? 520 : 340}
-                volumeHeight={isMobile ? 110 : chartFullScreen ? 160 : 125}
+                priceHeight={
+                  typeof window !== 'undefined'
+                    ? isMobile
+                      ? Math.max(230, window.innerHeight - 310)
+                      : Math.max(320, window.innerHeight - 280)
+                    : 440
+                }
+                volumeHeight={isMobile ? 80 : 95}
                 interval={chartInterval}
                 onIntervalChange={(tf) => fetchChartCandles(chartSymbol, tf)}
               />

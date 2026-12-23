@@ -4,7 +4,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import BookmarkAddIcon from '@mui/icons-material/BookmarkAdd';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
-import { VolumeCandleChart } from './components/VolumeCandleChart';
+import { VolumeCandleChart, calcChartAvgVol30, formatVolume } from './components/VolumeCandleChart';
 import { customScanApi, watchlistApi } from './api/client';
 import { getAppTheme } from './theme';
 import { Navbar } from './components/Navbar';
@@ -327,7 +327,12 @@ export const App = () => {
                 {globalChartStock?.symbol} {globalChartStock?.companyName ? `(${globalChartStock.companyName})` : ''}
               </Typography>
             </Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+              {globalChartData.length > 0 && (
+                <Typography variant="caption" sx={{ color: '#94A3B8', mr: 0.5 }}>
+                  Avg Vol: <strong style={{ color: '#00C2FF' }}>{formatVolume(calcChartAvgVol30(globalChartData))}</strong> • {globalChartData.length} bars
+                </Typography>
+              )}
               <Tooltip title={chartLightMode ? 'Switch to Midnight Chart' : 'Switch to Groww Light Chart'}>
                 <IconButton
                   size="small"
@@ -371,8 +376,11 @@ export const App = () => {
             </Box>
           </DialogTitle>
           <DialogContent
-            sx={
-              chartLightMode
+            sx={{
+              py: 0.5,
+              px: { xs: 1, sm: 2 },
+              overflowY: { xs: 'auto', md: 'hidden' },
+              ...(chartLightMode
                 ? {
                     bgcolor: '#FFFFFF',
                     color: '#111827',
@@ -430,8 +438,8 @@ export const App = () => {
                     },
                     '& svg line[stroke="#FF4D6D"], & svg line[stroke="#F43F5E"], & svg line[stroke="#EF4444"]': { stroke: '#E04F33' },
                   }
-                : undefined
-            }
+                : {})
+            }}
           >
             {globalChartLoading ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '70vh' }}>
@@ -443,11 +451,11 @@ export const App = () => {
                 priceHeight={
                   typeof window !== 'undefined'
                     ? window.innerWidth < 600
-                      ? Math.max(300, window.innerHeight - 260)
-                      : Math.max(520, window.innerHeight - 175)
-                    : 520
+                      ? Math.max(230, window.innerHeight - 310)
+                      : Math.max(320, window.innerHeight - 280)
+                    : 440
                 }
-                volumeHeight={typeof window !== 'undefined' && window.innerWidth < 600 ? 110 : 160}
+                volumeHeight={typeof window !== 'undefined' && window.innerWidth < 600 ? 80 : 95}
                 interval={globalChartInterval}
                 onIntervalChange={(tf) => openGlobalChart(globalChartStock, tf)}
               />

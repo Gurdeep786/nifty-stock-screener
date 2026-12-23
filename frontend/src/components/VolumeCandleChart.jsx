@@ -14,7 +14,6 @@ import {
   CartesianGrid,
   Cell,
   ComposedChart,
-  Legend,
   Line,
   ReferenceArea,
   ReferenceLine,
@@ -41,16 +40,22 @@ const MA_OVERLAYS = [
   { key: 'sma200', label: 'SMA 200', color: '#A855F7', dash: undefined },
   { key: 'ema10', label: 'EMA 10', color: '#FB7185', dash: '4 2' },
   { key: 'ema20', label: 'EMA 20', color: '#2DD4BF', dash: '4 2' },
-  { key: 'ema21', label: 'EMA 21', color: '#00C2FF', dash: '4 2' },
   { key: 'ema50', label: 'EMA 50', color: '#FFB020', dash: undefined },
   { key: 'ema200', label: 'EMA 200', color: '#E879F9', dash: '5 3' },
 ];
 
-const formatVolume = (vol) => {
+export const formatVolume = (vol) => {
   if (vol === null || vol === undefined) return '-';
   if (vol >= 10000000) return `${(vol / 10000000).toFixed(2)} Cr`;
   if (vol >= 100000) return `${(vol / 100000).toFixed(2)} L`;
   return Number(vol).toLocaleString('en-IN');
+};
+
+export const calcChartAvgVol30 = (data = []) => {
+  if (!data || !data.length) return 0;
+  const tail30 = data.slice(-30);
+  const meanVol = tail30.reduce((acc, item) => acc + (Number(item.volume) || 0), 0) / Math.max(tail30.length, 1);
+  return Math.round(meanVol);
 };
 
 function CandleShape(props) {
@@ -155,45 +160,6 @@ function CustomCandleTooltip({ active, payload }) {
           </div>
         )}
       </Box>
-
-      {/* Bottom Volume Bars: shown ONLY in standard Candles mode */}
-      {chartStyle === 'candles' && (
-        <Box sx={{ width: '100%', height: volumeHeight }}>
-          <ResponsiveContainer>
-            <ComposedChart data={enrichedData} margin={{ top: 4, right: 12, left: 4, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.08)" />
-              <XAxis dataKey="date" hide />
-              <YAxis
-                tick={{ fill: '#94A3B8', fontSize: 10 }}
-                width={60}
-                orientation="right"
-                tickFormatter={(v) => formatVolume(v)}
-              />
-              <RechartsTooltip
-                formatter={(v) => formatVolume(v)}
-                contentStyle={{
-                  backgroundColor: '#0B1222',
-                  border: '1px solid rgba(0, 194, 255, 0.28)',
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
-              />
-              {avgVol30 > 0 && (
-                <ReferenceLine y={avgVol30} stroke="#00C2FF" strokeDasharray="3 3" strokeOpacity={0.75} />
-              )}
-              <Bar dataKey="volume" name="Volume" isAnimationActive={false}>
-                {enrichedData.map((entry, idx) => (
-                  <Cell
-                    key={`vol-${idx}`}
-                    fill={entry.isUp ? '#00E5A3' : '#FF4D6D'}
-                    fillOpacity={entry.rvol >= 2 ? 0.92 : 0.6}
-                  />
-                ))}
-              </Bar>
-            </ComposedChart>
-          </ResponsiveContainer>
-        </Box>
-      )}
     </Box>
   );
 }
@@ -205,7 +171,7 @@ export function VolumeCandleChart({
   interval = '1d',
   onIntervalChange = null,
 }) {
-  const [chartStyle, setChartStyle] = useState('volume_candles');
+  const [chartStyle, setChartStyle] = useState('candles');
   const [activeMAs, setActiveMAs] = useState(['sma10', 'sma20']);
   const [showPurpleDots, setShowPurpleDots] = useState(true);
 
@@ -224,6 +190,7 @@ export function VolumeCandleChart({
   const [drawHoverPt, setDrawHoverPt] = useState(null);
   const [plotResizeTick, setPlotResizeTick] = useState(0);
   const [hoveredCandle, setHoveredCandle] = useState(null);
+  const [volHoverX, setVolHoverX] = useState(null);
   const [crosshair, setCrosshair] = useState(null); // { x, y, dateLabel, price }
   const [yOffset, setYOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -245,13 +212,13 @@ export function VolumeCandleChart({
         ? yRect.top
         : gridRect && gridRect.height > 10
         ? gridRect.top
-        : containerRect.top + 34;
+        : containerRect.top + 10;
     const height =
       yRect && yRect.height > 10
         ? yRect.height
         : gridRect && gridRect.height > 10
         ? gridRect.height
-        : Math.max(1, containerRect.height - 88);
+        : Math.max(1, containerRect.height - 40);
     const left = gridRect && gridRect.width > 10 ? gridRect.left : containerRect.left + 4;
     const width = gridRect && gridRect.width > 10 ? gridRect.width : Math.max(1, containerRect.width - 76);
     return {
@@ -540,10 +507,97 @@ export function VolumeCandleChart({
               ))}
             </ToggleButtonGroup>
           )}
-        </Box>
 
-        {/* Zoom / Pan / % Measure Controls */}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+          {/* Overlays moved into upper toolbar */}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.45, flexWrap: 'wrap', ml: { xs: 0, md: 0.5 } }}>
+            {MA_OVERLAYS.map((ma) => {
+              const active = activeMAs.includes(ma.key);
+              return (
+                <Chip
+                  key={ma.key}
+                  clickable
+                  size="small"
+                  data-active={active ? 'true' : 'false'}
+                  label={ma.label}
+                  onClick={() => toggleMA(ma.key)}
+                  sx={{
+                    height: 22,
+                    fontSize: '0.68rem',
+                    fontWeight: active ? 700 : 500,
+                    bgcolor: active ? `${ma.color}22` : 'rgba(15,23,42,0.6)',
+                    color: active ? ma.color : '#64748B',
+                    border: active ? `1px solid ${ma.color}88` : '1px solid rgba(148,163,184,0.16)',
+                  }}
+                />
+              );
+            })}
+
+            <Tooltip title="High-Momentum Day: >= 5% daily gain & >= 5L volume (institutional footprint)">
+              <Chip
+                clickable
+                size="small"
+                data-active={showPurpleDots ? 'true' : 'false'}
+                label="● Purple Dots"
+                onClick={() => setShowPurpleDots((v) => !v)}
+                sx={{
+                  height: 22,
+                  fontSize: '0.68rem',
+                  fontWeight: showPurpleDots ? 700 : 500,
+                  bgcolor: showPurpleDots ? 'rgba(192, 132, 252, 0.16)' : 'rgba(15,23,42,0.6)',
+                  color: showPurpleDots ? '#C084FC' : '#64748B',
+                  border: showPurpleDots ? '1px solid rgba(192, 132, 252, 0.5)' : '1px solid rgba(148,163,184,0.16)',
+                }}
+              />
+            </Tooltip>
+          </Box>
+        </Box>
+      </Box>
+
+      {/* Row 2: Candle OHLCV Metrics (Left) + Measure/Draw/Zoom Tools (Right) */}
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 0.75,
+          px: 1,
+          py: 0.35,
+          borderRadius: 1.25,
+          bgcolor: 'rgba(11, 18, 34, 0.78)',
+          border: '1px solid rgba(148, 163, 184, 0.14)',
+        }}
+      >
+        {/* Left: Candle OHLCV Metrics */}
+        {activeCandle ? (
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: { xs: 0.75, sm: 1.25 },
+              fontSize: { xs: '0.66rem', sm: '0.74rem' },
+            }}
+          >
+            <span style={{ color: '#94A3B8', fontWeight: 600 }}>{activeCandle.date}</span>
+            <span style={{ color: '#CBD5E1' }}>O <strong style={{ color: '#F8FAFC' }}>₹{Number(activeCandle.open).toFixed(2)}</strong></span>
+            <span style={{ color: '#CBD5E1' }}>H <strong style={{ color: '#F8FAFC' }}>₹{Number(activeCandle.high).toFixed(2)}</strong></span>
+            <span style={{ color: '#CBD5E1' }}>L <strong style={{ color: '#F8FAFC' }}>₹{Number(activeCandle.low).toFixed(2)}</strong></span>
+            <span style={{ color: '#CBD5E1' }}>C <strong style={{ color: '#F8FAFC' }}>₹{Number(activeCandle.close).toFixed(2)}</strong></span>
+            <strong style={{ color: activePct >= 0 ? '#00E5A3' : '#FF4D6D' }}>
+              {activePct >= 0 ? '+' : ''}{activePct.toFixed(2)}%
+            </strong>
+            <span style={{ color: '#CBD5E1' }}>
+              Vol <strong style={{ color: '#00C2FF' }}>{formatVolume(activeCandle.volume)}</strong>{' '}
+              <span style={{ color: '#94A3B8' }}>({Number(activeCandle.volume || 0).toLocaleString('en-IN')} • {Number(activeCandle.rvol || 1).toFixed(2)}x)</span>
+            </span>
+          </Box>
+        ) : (
+          <Box />
+        )}
+
+        {/* Right: Zoom / Pan / % Measure / Draw Line Tools */}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap', ml: 'auto' }}>
           <Tooltip title="Measure % between 2 candles (click start & end candle)">
             <Chip
               clickable
@@ -649,71 +703,6 @@ export function VolumeCandleChart({
             </IconButton>
           </Tooltip>
         </Box>
-      </Box>
-
-      {/* Row 2: Customizable SMA / EMA & Purple Dot Toggles */}
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 0.75,
-          px: 1,
-          py: 0.4,
-          borderRadius: 1.25,
-          bgcolor: 'rgba(15, 23, 42, 0.35)',
-          border: '1px solid rgba(148, 163, 184, 0.08)',
-        }}
-      >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexWrap: 'wrap' }}>
-          <Typography variant="caption" sx={{ color: '#64748B', fontWeight: 700, mr: 0.3 }}>
-            OVERLAYS:
-          </Typography>
-          {MA_OVERLAYS.map((ma) => {
-            const active = activeMAs.includes(ma.key);
-            return (
-              <Chip
-                key={ma.key}
-                clickable
-                size="small"
-                data-active={active ? 'true' : 'false'}
-                label={ma.label}
-                onClick={() => toggleMA(ma.key)}
-                sx={{
-                  height: 22,
-                  fontSize: '0.7rem',
-                  fontWeight: active ? 700 : 500,
-                  bgcolor: active ? `${ma.color}22` : 'rgba(15,23,42,0.6)',
-                  color: active ? ma.color : '#64748B',
-                  border: active ? `1px solid ${ma.color}88` : '1px solid rgba(148,163,184,0.16)',
-                }}
-              />
-            );
-          })}
-
-          <Tooltip title="High-Momentum Day: >= 5% daily gain & >= 5L volume (institutional footprint)">
-            <Chip
-              clickable
-              size="small"
-              data-active={showPurpleDots ? 'true' : 'false'}
-              label="● Purple Dots"
-              onClick={() => setShowPurpleDots((v) => !v)}
-              sx={{
-                height: 22,
-                fontSize: '0.7rem',
-                fontWeight: showPurpleDots ? 700 : 500,
-                bgcolor: showPurpleDots ? 'rgba(192, 132, 252, 0.16)' : 'rgba(15,23,42,0.6)',
-                color: showPurpleDots ? '#C084FC' : '#64748B',
-                border: showPurpleDots ? '1px solid rgba(192, 132, 252, 0.5)' : '1px solid rgba(148,163,184,0.16)',
-              }}
-            />
-          </Tooltip>
-        </Box>
-
-        <Typography variant="caption" sx={{ color: '#94A3B8' }}>
-          Avg Vol: <strong style={{ color: '#00C2FF' }}>{formatVolume(avgVol30)}</strong> • {realBarCount}/{data.length} bars
-        </Typography>
       </Box>
 
       {/* 2-Point Percentage Measurement Result Strip */}
@@ -943,46 +932,9 @@ export function VolumeCandleChart({
           cursor: measureMode || drawMode ? 'crosshair' : isDragging ? 'grabbing' : 'grab',
         }}
       >
-        {/* Groww-style Top-Left OHLCV HUD */}
-        {activeCandle && (
-          <Box
-            sx={{
-              position: 'absolute',
-              top: 6,
-              left: { xs: 4, sm: 10 },
-              right: { xs: 64, sm: 'auto' },
-              zIndex: 5,
-              pointerEvents: 'none',
-              display: 'flex',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: { xs: 0.75, sm: 1.25 },
-              px: { xs: 0.85, sm: 1.2 },
-              py: 0.45,
-              borderRadius: 1,
-              bgcolor: 'rgba(11, 18, 34, 0.78)',
-              border: '1px solid rgba(148, 163, 184, 0.16)',
-              backdropFilter: 'blur(4px)',
-              fontSize: { xs: '0.64rem', sm: '0.73rem' },
-            }}
-          >
-            <span style={{ color: '#94A3B8', fontWeight: 600 }}>{activeCandle.date}</span>
-            <span style={{ color: '#CBD5E1' }}>O <strong style={{ color: '#F8FAFC' }}>₹{Number(activeCandle.open).toFixed(2)}</strong></span>
-            <span style={{ color: '#CBD5E1' }}>H <strong style={{ color: '#F8FAFC' }}>₹{Number(activeCandle.high).toFixed(2)}</strong></span>
-            <span style={{ color: '#CBD5E1' }}>L <strong style={{ color: '#F8FAFC' }}>₹{Number(activeCandle.low).toFixed(2)}</strong></span>
-            <span style={{ color: '#CBD5E1' }}>C <strong style={{ color: '#F8FAFC' }}>₹{Number(activeCandle.close).toFixed(2)}</strong></span>
-            <strong style={{ color: activePct >= 0 ? '#00E5A3' : '#FF4D6D' }}>
-              {activePct >= 0 ? '+' : ''}{activePct.toFixed(2)}%
-            </strong>
-            <span style={{ color: '#CBD5E1' }}>
-              Vol <strong style={{ color: '#00C2FF' }}>{formatVolume(activeCandle.volume)}</strong>{' '}
-              <span style={{ color: '#64748B' }}>({Number(activeCandle.rvol || 1).toFixed(2)}x)</span>
-            </span>
-          </Box>
-        )}
-
         <ResponsiveContainer>
           <ComposedChart
+            syncId="stockChart"
             data={enrichedData}
             onClick={handleChartClick}
             onMouseMove={(state) => {
@@ -1035,7 +987,7 @@ export function VolumeCandleChart({
               setHoveredCandle(null);
               setCrosshair(null);
             }}
-            margin={{ top: 34, right: 12, left: 4, bottom: 0 }}
+            margin={{ top: 10, right: 12, left: 4, bottom: 0 }}
           >
             <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
             <XAxis
@@ -1068,7 +1020,6 @@ export function VolumeCandleChart({
               content={() => null}
               cursor={{ stroke: 'rgba(148, 163, 184, 0.45)', strokeDasharray: '3 3' }}
             />
-            <Legend wrapperStyle={{ fontSize: 11, paddingTop: 2 }} />
 
             {measurement && (
               <ReferenceArea
@@ -1235,7 +1186,7 @@ export function VolumeCandleChart({
                 sx={{
                   position: 'absolute',
                   left: Math.max(8, crosshair.x - 46),
-                  bottom: 22,
+                  bottom: 4,
                   px: 0.85,
                   py: 0.2,
                   borderRadius: 0.75,
@@ -1258,9 +1209,49 @@ export function VolumeCandleChart({
 
       {/* Bottom Volume Bars: shown ONLY in standard Candles mode */}
       {chartStyle === 'candles' && (
-        <Box sx={{ width: '100%', height: volumeHeight }}>
+        <Box sx={{ position: 'relative', width: '100%', height: volumeHeight }}>
+          {activeCandle && !activeCandle.isSpacer && (() => {
+            const xPos = crosshair?.x ?? volHoverX;
+            return (
+              <Box
+                sx={{
+                  position: 'absolute',
+                  top: 2,
+                  ...(xPos != null
+                    ? { left: Math.max(8, xPos), transform: 'translateX(-50%)' }
+                    : { left: 10 }),
+                  zIndex: 5,
+                  pointerEvents: 'none',
+                  fontSize: '0.76rem',
+                  color: '#FFFFFF',
+                  fontWeight: 800,
+                  whiteSpace: 'nowrap',
+                  textShadow: '0 1px 4px rgba(0, 0, 0, 0.9)',
+                }}
+              >
+                {Number(activeCandle.volume || 0).toLocaleString('en-IN')}{' '}
+                <span style={{ color: '#38BDF8', fontWeight: 700 }}>
+                  ({formatVolume(activeCandle.volume)})
+                </span>
+              </Box>
+            );
+          })()}
           <ResponsiveContainer>
-            <ComposedChart data={enrichedData} margin={{ top: 4, right: 12, left: 4, bottom: 0 }}>
+            <ComposedChart
+              syncId="stockChart"
+              data={enrichedData}
+              margin={{ top: 18, right: 12, left: 4, bottom: 0 }}
+              onMouseMove={(state) => {
+                const pt = state?.activePayload?.[0]?.payload;
+                if (pt && !pt.isSpacer) setHoveredCandle(pt);
+                const cx = state?.activeCoordinate?.x;
+                if (Number.isFinite(cx)) setVolHoverX(cx);
+              }}
+              onMouseLeave={() => {
+                setHoveredCandle(null);
+                setVolHoverX(null);
+              }}
+            >
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.08)" />
               <XAxis dataKey="date" hide />
               <YAxis
@@ -1270,25 +1261,25 @@ export function VolumeCandleChart({
                 tickFormatter={(v) => formatVolume(v)}
               />
               <RechartsTooltip
-                formatter={(v) => formatVolume(v)}
-                contentStyle={{
-                  backgroundColor: '#0B1222',
-                  border: '1px solid rgba(0, 194, 255, 0.28)',
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
+                content={() => null}
+                cursor={{ stroke: 'rgba(148, 163, 184, 0.45)', strokeDasharray: '3 3' }}
               />
               {avgVol30 > 0 && (
                 <ReferenceLine y={avgVol30} stroke="#00C2FF" strokeDasharray="3 3" strokeOpacity={0.75} />
               )}
-              <Bar dataKey="volume" name="Volume" isAnimationActive={false}>
-                {enrichedData.map((entry, idx) => (
-                  <Cell
-                    key={`vol-${idx}`}
-                    fill={entry.isUp ? '#00E5A3' : '#FF4D6D'}
-                    fillOpacity={entry.rvol >= 2 ? 0.92 : 0.6}
-                  />
-                ))}
+              <Bar dataKey="volume" name="Volume" isAnimationActive={false} minPointSize={3}>
+                {enrichedData.map((entry, idx) => {
+                  const isHovered = hoveredCandle?.date === entry.date;
+                  return (
+                    <Cell
+                      key={`vol-${idx}`}
+                      fill={entry.isSpacer ? 'transparent' : entry.isUp ? '#00E5A3' : '#FF4D6D'}
+                      fillOpacity={entry.isSpacer ? 0 : isHovered ? 1 : entry.rvol >= 2 ? 0.88 : 0.55}
+                      stroke={isHovered && !entry.isSpacer ? '#FFFFFF' : 'none'}
+                      strokeWidth={isHovered && !entry.isSpacer ? 1.25 : 0}
+                    />
+                  );
+                })}
               </Bar>
             </ComposedChart>
           </ResponsiveContainer>

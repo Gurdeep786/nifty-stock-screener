@@ -28,7 +28,7 @@ import DarkModeIcon from '@mui/icons-material/DarkMode';
 import { MaterialReactTable } from 'material-react-table';
 import { customScanApi, watchlistApi } from '../api/client';
 import { getStoredAuth } from '../api/authClient';
-import { VolumeCandleChart } from '../components/VolumeCandleChart';
+import { VolumeCandleChart, calcChartAvgVol30, formatVolume as formatVol } from '../components/VolumeCandleChart';
 
 const formatVolume = (v) => {
   const n = Number(v || 0);
@@ -442,18 +442,12 @@ export function WatchlistPage() {
       {/* Quick Chart Modal */}
       <Dialog
         open={Boolean(chartSymbol)}
-        onClose={() => {
-          setChartSymbol(null);
-          setChartFullScreen(false);
-        }}
-        maxWidth="lg"
-        fullWidth
-        fullScreen={chartFullScreen || isMobile}
+        onClose={() => setChartSymbol(null)}
+        fullScreen
         PaperProps={{
           sx: {
             bgcolor: '#0A101D',
-            border: '1px solid rgba(56,189,248,0.28)',
-            borderRadius: chartFullScreen || isMobile ? 0 : 2.5,
+            borderRadius: 0,
           },
         }}
       >
@@ -468,7 +462,12 @@ export function WatchlistPage() {
               </Typography>
             )}
           </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+            {chartData.length > 0 && (
+              <Typography variant="caption" sx={{ color: '#94A3B8', mr: 0.5 }}>
+                Avg Vol: <strong style={{ color: '#00C2FF' }}>{formatVol(calcChartAvgVol30(chartData))}</strong> • {chartData.length} bars
+              </Typography>
+            )}
             <Tooltip title={chartLightMode ? 'Switch to Midnight Chart' : 'Switch to Groww Light Chart'}>
               <IconButton
                 size="small"
@@ -483,23 +482,21 @@ export function WatchlistPage() {
                 {chartLightMode ? <DarkModeIcon fontSize="small" /> : <LightModeIcon fontSize="small" />}
               </IconButton>
             </Tooltip>
-            <IconButton onClick={() => setChartFullScreen((fs) => !fs)} sx={{ color: '#38BDF8' }}>
-              {chartFullScreen ? <FullscreenExitIcon /> : <FullscreenIcon />}
-            </IconButton>
             <IconButton
-              onClick={() => {
-                setChartSymbol(null);
-                setChartFullScreen(false);
-              }}
+              onClick={() => setChartSymbol(null)}
               sx={{ color: '#94A3B8' }}
+              aria-label="Close chart"
             >
               <CloseIcon />
             </IconButton>
           </Box>
         </DialogTitle>
         <DialogContent
-          sx={
-            chartLightMode
+          sx={{
+            py: 0.5,
+            px: { xs: 1, sm: 2 },
+            overflowY: { xs: 'auto', md: 'hidden' },
+            ...(chartLightMode
               ? {
                   bgcolor: '#FFFFFF',
                   color: '#111827',
@@ -557,8 +554,8 @@ export function WatchlistPage() {
                   },
                   '& svg line[stroke="#FF4D6D"], & svg line[stroke="#F43F5E"], & svg line[stroke="#EF4444"]': { stroke: '#E04F33' },
                 }
-              : undefined
-          }
+              : {})
+          }}
         >
           {chartLoading ? (
             <Box sx={{ py: 8, textAlign: 'center' }}>
@@ -569,8 +566,14 @@ export function WatchlistPage() {
           ) : (
             <VolumeCandleChart
               data={chartData}
-              priceHeight={isMobile ? Math.max(300, window.innerHeight - 280) : chartFullScreen ? 520 : 380}
-              volumeHeight={isMobile ? 110 : chartFullScreen ? 150 : 120}
+              priceHeight={
+                typeof window !== 'undefined'
+                  ? isMobile
+                    ? Math.max(230, window.innerHeight - 310)
+                    : Math.max(320, window.innerHeight - 280)
+                  : 440
+              }
+              volumeHeight={isMobile ? 80 : 95}
               interval={chartInterval}
               onIntervalChange={(tf) => fetchChartCandles(chartSymbol, tf)}
             />
