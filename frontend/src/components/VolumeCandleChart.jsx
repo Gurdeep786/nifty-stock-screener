@@ -80,7 +80,7 @@ function CandleShape(props) {
   const bodyHeight = Math.max(Math.abs(yClose - yOpen), 1.6);
 
   const baseWidth = Math.max(width, 3);
-  let candleWidth = Math.max(2.5, baseWidth * 0.78);
+  let candleWidth = Math.max(2.5, baseWidth * 0.58);
   if (volumeWeighted) {
     // Scale thickness visibly with relative volume (0.50x – 0.98x slot width) without overlapping neighbors
     const scale = Math.min(Math.max(0.50 + Math.min(rvol, 2.5) * 0.19, 0.50), 0.98);
@@ -176,9 +176,11 @@ export function VolumeCandleChart({
   const [showPurpleDots, setShowPurpleDots] = useState(true);
 
   // Zoom & Pan state
-  const DEFAULT_VISIBLE = 48;
+  const DEFAULT_VISIBLE = 88;
+  const DEFAULT_END_OFFSET = -15;
+  const getInitialOffset = (len) => (len > 20 ? DEFAULT_END_OFFSET : 0);
   const [visibleCount, setVisibleCount] = useState(Math.min(DEFAULT_VISIBLE, data.length || DEFAULT_VISIBLE));
-  const [endOffset, setEndOffset] = useState(0);
+  const [endOffset, setEndOffset] = useState(getInitialOffset(data.length));
 
   // 2-Point Percentage Measurement Tool state
   const [measureMode, setMeasureMode] = useState(false);
@@ -247,7 +249,7 @@ export function VolumeCandleChart({
 
   useEffect(() => {
     setVisibleCount(Math.min(DEFAULT_VISIBLE, data.length || DEFAULT_VISIBLE));
-    setEndOffset(0);
+    setEndOffset(getInitialOffset(data.length));
     setYOffset(0);
     setMeasurePoints([]);
     setDrawnLines([]);
@@ -290,7 +292,7 @@ export function VolumeCandleChart({
 
   const handleResetZoom = () => {
     setVisibleCount(Math.min(DEFAULT_VISIBLE, data.length || DEFAULT_VISIBLE));
-    setEndOffset(0);
+    setEndOffset(getInitialOffset(data.length));
     setYOffset(0);
   };
 
@@ -589,7 +591,13 @@ export function VolumeCandleChart({
             </strong>
             <span style={{ color: '#CBD5E1' }}>
               Vol <strong style={{ color: '#00C2FF' }}>{formatVolume(activeCandle.volume)}</strong>{' '}
-              <span style={{ color: '#94A3B8' }}>({Number(activeCandle.volume || 0).toLocaleString('en-IN')} • {Number(activeCandle.rvol || 1).toFixed(2)}x)</span>
+              <span style={{ color: '#94A3B8' }}>
+                ({Number(activeCandle.volume || 0).toLocaleString('en-IN')} •{' '}
+                <strong style={{ color: (activeCandle.rvol || 0) >= 1.5 ? '#00E5A3' : (activeCandle.rvol || 0) >= 1 ? '#FBBF24' : '#94A3B8' }}>
+                  {Math.round((Number(activeCandle.rvol) || 0) * 100)}%
+                </strong>{' '}
+                / {Number(activeCandle.rvol || 1).toFixed(2)}x)
+              </span>
             </span>
           </Box>
         ) : (

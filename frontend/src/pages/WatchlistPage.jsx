@@ -463,11 +463,17 @@ export function WatchlistPage() {
             )}
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-            {chartData.length > 0 && (
-              <Typography variant="caption" sx={{ color: '#94A3B8', mr: 0.5 }}>
-                Avg Vol: <strong style={{ color: '#00C2FF' }}>{formatVol(calcChartAvgVol30(chartData))}</strong> • {chartData.length} bars
-              </Typography>
-            )}
+            {chartData.length > 0 && (() => {
+              const avg30 = calcChartAvgVol30(chartData);
+              const rvol10 = Math.round(avg30 * 0.1);
+              return (
+                <Typography variant="caption" sx={{ color: '#94A3B8', mr: 0.5 }}>
+                  30D Avg = <strong style={{ color: '#00C2FF' }}>{formatVol(avg30)}</strong>
+                  {' • '}
+                  RVOL (10%) = <strong style={{ color: '#00E5A3' }}>{formatVol(rvol10)}</strong>
+                </Typography>
+              );
+            })()}
             <Tooltip title={chartLightMode ? 'Switch to Midnight Chart' : 'Switch to Groww Light Chart'}>
               <IconButton
                 size="small"

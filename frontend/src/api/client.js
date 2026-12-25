@@ -1,4 +1,5 @@
 import axios from 'axios';
+import './authClient';
 import { attachGlobalLoader } from '../utils/apiLoader';
 
 const rawBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081/api').replace(/\/+$/, '');

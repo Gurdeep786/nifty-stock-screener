@@ -111,10 +111,14 @@ export const App = () => {
   };
 
   useEffect(() => {
-    const onExpired = () => {
+    const onExpired = (e) => {
+      const msg =
+        (typeof e === 'string' ? e : e?.detail?.message) ||
+        'Your session has expired. Please sign in again to continue.';
+      setGlobalChartStock(null);
       setAuth(null);
       setNotification({
-        message: 'Session expired or token invalid. Please login again (or refresh the page).',
+        message: msg,
         severity: 'warning',
       });
     };
@@ -265,7 +269,7 @@ export const App = () => {
           {/* Tab 15: Market Environment & Momentum Dashboard (Default Landing) */}
           {currentTab === 15 && (
             <MarketEnvironmentPage
-              userName={auth?.firstName || auth?.username || 'Trader'}
+              userName={auth?.user?.firstName || auth?.user?.username || 'Trader'}
               onOpenScreener={() => setCurrentTab(14)}
             />
           )}
@@ -328,11 +332,17 @@ export const App = () => {
               </Typography>
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-              {globalChartData.length > 0 && (
-                <Typography variant="caption" sx={{ color: '#94A3B8', mr: 0.5 }}>
-                  Avg Vol: <strong style={{ color: '#00C2FF' }}>{formatVolume(calcChartAvgVol30(globalChartData))}</strong> • {globalChartData.length} bars
-                </Typography>
-              )}
+              {globalChartData.length > 0 && (() => {
+                const avg30 = calcChartAvgVol30(globalChartData);
+                const rvol10 = Math.round(avg30 * 0.1);
+                return (
+                  <Typography variant="caption" sx={{ color: '#94A3B8', mr: 0.5 }}>
+                    30D Avg = <strong style={{ color: '#00C2FF' }}>{formatVolume(avg30)}</strong>
+                    {' • '}
+                    RVOL (10%) = <strong style={{ color: '#00E5A3' }}>{formatVolume(rvol10)}</strong>
+                  </Typography>
+                );
+              })()}
               <Tooltip title={chartLightMode ? 'Switch to Midnight Chart' : 'Switch to Groww Light Chart'}>
                 <IconButton
                   size="small"

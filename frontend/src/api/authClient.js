@@ -15,7 +15,10 @@ export function getStoredAuth() {
   }
 }
 
+let sessionExpiredNotified = false;
+
 export function saveAuth(authData) {
+  sessionExpiredNotified = false;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(authData));
 }
 
@@ -23,31 +26,10 @@ export function clearAuth() {
   localStorage.removeItem(STORAGE_KEY);
 }
 
-const authAxios = axios.create({
-  baseURL: authBase,
-  timeout: 15000,
-});
+const originalCreate = axios.create.bind(axios);
 
-let isRefreshing = false;
-let refreshSubscribers = [];
-
-function onRefreshed(newToken) {
-  refreshSubscribers.forEach((cb) => cb.resolve(newToken));
-  refreshSubscribers = [];
-}
-
-function onRefreshFailed(err) {
-  refreshSubscribers.forEach((cb) => cb.reject(err));
-  refreshSubscribers = [];
-}
-
-function addRefreshSubscriber(resolve, reject) {
-  refreshSubscribers.push({ resolve, reject });
-}
-
-let sessionExpiredCallback = null;
-
-function attachSecurityToInstance(instance) {
+// Attach only auth headers (Authorization + X-CRC32) to an Axios instance
+function attachRequestHeaders(instance) {
   instance.interceptors.request.use((config) => {
     const stored = getStoredAuth();
     if (stored?.accessToken && !config.headers.Authorization) {
@@ -60,17 +42,61 @@ function attachSecurityToInstance(instance) {
     }
     return config;
   });
+}
+
+// authAxios MUST NOT have the refresh-retry response interceptor to avoid self-deadlock on /refresh
+const authAxios = originalCreate({
+  baseURL: authBase,
+  timeout: 15000,
+});
+attachRequestHeaders(authAxios);
+
+let isRefreshing = false;
+let refreshSubscribers = [];
+
+function onRefreshed(newToken) {
+  const subs = refreshSubscribers;
+  refreshSubscribers = [];
+  subs.forEach((cb) => cb.resolve(newToken));
+}
+
+function onRefreshFailed(err) {
+  const subs = refreshSubscribers;
+  refreshSubscribers = [];
+  subs.forEach((cb) => cb.reject(err));
+}
+
+function addRefreshSubscriber(resolve, reject) {
+  refreshSubscribers.push({ resolve, reject });
+}
+
+let sessionExpiredCallback = null;
+
+function triggerSessionExpired(reason = 'Your session has expired. Please sign in again to continue.') {
+  clearAuth();
+  if (sessionExpiredNotified) return;
+  sessionExpiredNotified = true;
+  sessionExpiredCallback?.(reason);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('auth:session-expired', { detail: { message: reason } }));
+  }
+}
+
+function attachSecurityToInstance(instance) {
+  attachRequestHeaders(instance);
 
   instance.interceptors.response.use(
     (res) => res,
     async (error) => {
       const originalRequest = error.config;
-      if ((error.response?.status === 401 || error.response?.status === 403) && !originalRequest?._retry && !originalRequest?.url?.includes('/auth/')) {
+      const status = error.response?.status;
+      const fullUrl = `${originalRequest?.baseURL || ''}${originalRequest?.url || ''}`;
+      const isAuthEndpoint = fullUrl.includes('/auth/');
+
+      if ((status === 401 || status === 403) && !originalRequest?._retry && !isAuthEndpoint) {
         const stored = getStoredAuth();
         if (!stored?.refreshToken) {
-          clearAuth();
-          sessionExpiredCallback?.();
-          window.dispatchEvent(new CustomEvent('auth:session-expired'));
+          triggerSessionExpired();
           return Promise.reject(error);
         }
 
@@ -110,9 +136,12 @@ function attachSecurityToInstance(instance) {
             } catch (_) {}
           }
           onRefreshFailed(refreshErr);
-          clearAuth();
-          sessionExpiredCallback?.();
-          window.dispatchEvent(new CustomEvent('auth:session-expired'));
+          const backendMsg = refreshErr?.response?.data?.error;
+          triggerSessionExpired(
+            backendMsg && typeof backendMsg === 'string'
+              ? `Your session has ended. ${backendMsg}`
+              : 'Your session has expired. Please sign in again to continue.'
+          );
           return Promise.reject(refreshErr);
         }
       }
@@ -123,10 +152,8 @@ function attachSecurityToInstance(instance) {
 }
 
 // Wrap axios.create so every API client in the app inherits JWT + CRC32 + refresh
-const originalCreate = axios.create.bind(axios);
 axios.create = (...args) => attachSecurityToInstance(originalCreate(...args));
 attachSecurityToInstance(axios);
-attachSecurityToInstance(authAxios);
 
 export function installGlobalSecurityInterceptors(onSessionExpired) {
   sessionExpiredCallback = onSessionExpired;
@@ -143,4 +170,3 @@ export const authApi = {
   changePassword: async (payload) => (await authAxios.post('/change-password', payload)).data,
   getTopNews: async () => (await authAxios.get('/top-news')).data,
 };
-
