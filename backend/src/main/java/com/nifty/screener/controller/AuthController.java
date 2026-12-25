@@ -113,8 +113,10 @@ public class AuthController {
     }
 
     @GetMapping("/top-news")
-    public ResponseEntity<List<LiveMarketNewsService.NewsHeadline>> getTopIndianStockNews() {
-        return ResponseEntity.ok(liveMarketNewsService.fetchTop5LiveNews());
+    public ResponseEntity<List<LiveMarketNewsService.NewsHeadline>> getTopIndianStockNews(
+            @RequestParam(defaultValue = "false") boolean refresh
+    ) {
+        return ResponseEntity.ok(liveMarketNewsService.fetchTop5LiveNews(refresh));
     }
 }
 

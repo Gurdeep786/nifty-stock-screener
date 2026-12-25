@@ -60,10 +60,10 @@ export const LoginPage = ({ onLoginSuccess }) => {
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'info' });
   const showToast = (message, severity = 'info') => setSnackbar({ open: true, message, severity });
 
-  const fetchNews = async () => {
+  const fetchNews = async (forceRefresh = false) => {
     setNewsLoading(true);
     try {
-      const data = await authApi.getTopNews();
+      const data = await authApi.getTopNews(forceRefresh);
       setNews(Array.isArray(data) ? data.slice(0, 5) : []);
     } catch {
       setNews([]);
@@ -73,7 +73,10 @@ export const LoginPage = ({ onLoginSuccess }) => {
   };
 
   useEffect(() => {
-    fetchNews();
+    fetchNews(false);
+    // Auto-refresh top market news every 1 hour
+    const timer = setInterval(() => fetchNews(true), 60 * 60 * 1000);
+    return () => clearInterval(timer);
   }, []);
 
   const getSentimentColor = (sentiment) => {
@@ -337,7 +340,7 @@ export const LoginPage = ({ onLoginSuccess }) => {
               </Stack>
               <IconButton
                 size="small"
-                onClick={fetchNews}
+                onClick={() => fetchNews(true)}
                 disabled={newsLoading}
                 title="Refresh Live News"
                 sx={{ color: 'primary.light', border: '1px solid rgba(56,189,248,0.25)' }}

@@ -168,5 +168,5 @@ export const authApi = {
   resetPassword: async (payload) => (await authAxios.post('/reset-password', payload)).data,
   getMe: async () => (await authAxios.get('/me')).data,
   changePassword: async (payload) => (await authAxios.post('/change-password', payload)).data,
-  getTopNews: async () => (await authAxios.get('/top-news')).data,
+  getTopNews: async (refresh = false) => (await authAxios.get(`/top-news?refresh=${refresh}`)).data,
 };
