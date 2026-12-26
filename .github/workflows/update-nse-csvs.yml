@@ -2,8 +2,8 @@ name: Daily NSE Universe CSV Refresh
 
 on:
   schedule:
-    - cron: '0 2 * * *'   # Every day at 07:30 AM IST (before NSE market open)
-  workflow_dispatch:       # Allow manual run from GitHub Actions tab
+    - cron: '30 0,6,12,18 * * *'   # Every 6 hours: 06:00, 12:00, 18:00, 00:00 IST
+  workflow_dispatch:                # Allow manual run from GitHub Actions tab
 
 permissions:
   contents: write
@@ -67,3 +67,4 @@ jobs:
           git add backend/src/main/resources/nse/*.csv
           git commit -m "chore(nse): daily auto-update NSE universe CSVs ($(date -u +%Y-%m-%d))"
           git push origin main
+

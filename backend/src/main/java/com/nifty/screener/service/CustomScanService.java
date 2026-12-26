@@ -227,10 +227,18 @@ public class CustomScanService {
         }
     }
 
-    private synchronized void ensureNseUniverseLoaded() {
+    public int refreshNseUniverse() {
+        return reloadNseUniverseInternal(true);
+    }
+
+    private void ensureNseUniverseLoaded() {
+        reloadNseUniverseInternal(false);
+    }
+
+    private synchronized int reloadNseUniverseInternal(boolean force) {
         long now = System.currentTimeMillis();
-        if (nseUniverseLoaded && !dynamicNseUniverse.isEmpty() && (now - nseUniverseLoadedAtMs) < UNIVERSE_TTL_MS) {
-            return;
+        if (!force && nseUniverseLoaded && !dynamicNseUniverse.isEmpty() && (now - nseUniverseLoadedAtMs) < UNIVERSE_TTL_MS) {
+            return dynamicNseUniverse.size();
         }
 
         Map<String, StockMeta> fresh = new LinkedHashMap<>();
@@ -276,7 +284,9 @@ public class CustomScanService {
             nseUniverseLoaded = true;
             nseUniverseLoadedAtMs = now;
         }
-        log.info("Dynamic NSE universe loaded: {} symbols (refreshed at {})", dynamicNseUniverse.size(), Instant.ofEpochMilli(nseUniverseLoadedAtMs));
+        log.info("Dynamic NSE universe loaded (force={}): {} symbols (refreshed at {})",
+                force, dynamicNseUniverse.size(), Instant.ofEpochMilli(nseUniverseLoadedAtMs));
+        return dynamicNseUniverse.size();
     }
 
     public List<Map<String, String>> searchUniverse(String q) {
