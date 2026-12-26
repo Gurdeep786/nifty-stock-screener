@@ -173,84 +173,83 @@ public class CustomScanService {
         return m;
     }
 
+    private String fetchCsvWithFallback(String url, String classpathResource, int timeoutSeconds) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(timeoutSeconds))
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                    .GET()
+                    .build();
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() == 200 && resp.body() != null && resp.body().contains(",")) {
+                return resp.body();
+            }
+            log.warn("NSE CSV live fetch {} returned HTTP {}, falling back to bundled {}", url, resp.statusCode(), classpathResource);
+        } catch (Exception e) {
+            log.warn("Could not fetch live NSE CSV {} ({}), falling back to bundled {}", url, e.getMessage(), classpathResource);
+        }
+        try (var is = getClass().getResourceAsStream(classpathResource)) {
+            if (is != null) {
+                return new String(is.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            }
+        } catch (Exception e) {
+            log.warn("Could not read bundled NSE CSV {}: {}", classpathResource, e.getMessage());
+        }
+        return null;
+    }
+
+    private void parseIndexCsv(String csvBody) {
+        if (csvBody == null) return;
+        String[] lines = csvBody.split("\\r?\\n");
+        for (int i = 1; i < lines.length; i++) {
+            String[] cols = lines[i].split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", -1);
+            if (cols.length >= 3) {
+                String name = cols[0].replace("\"", "").trim();
+                String sector = cols[1].replace("\"", "").trim();
+                String sym = cols[2].replace("\"", "").trim().toUpperCase();
+                if (!sym.isEmpty()) {
+                    dynamicNseUniverse.putIfAbsent(sym, new StockMeta(sym, name, sector));
+                }
+            }
+        }
+    }
+
     private synchronized void ensureNseUniverseLoaded() {
         if (nseUniverseLoaded && !dynamicNseUniverse.isEmpty()) return;
-        // 1. Fetch NIFTY 500 CSV (includes Company Name & Industry/Sector)
-        try {
-            HttpRequest req500 = HttpRequest.newBuilder(URI.create("https://archives.nseindia.com/content/indices/ind_nifty500list.csv"))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
-                    .GET()
-                    .build();
-            HttpResponse<String> resp = httpClient.send(req500, HttpResponse.BodyHandlers.ofString());
-            if (resp.statusCode() == 200 && resp.body() != null) {
-                String[] lines = resp.body().split("\\r?\\n");
-                for (int i = 1; i < lines.length; i++) {
-                    String[] cols = lines[i].split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", -1);
-                    if (cols.length >= 3) {
-                        String name = cols[0].replace("\"", "").trim();
-                        String sector = cols[1].replace("\"", "").trim();
-                        String sym = cols[2].replace("\"", "").trim().toUpperCase();
-                        if (!sym.isEmpty()) {
-                            dynamicNseUniverse.putIfAbsent(sym, new StockMeta(sym, name, sector));
-                        }
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.warn("Could not fetch NIFTY 500 CSV: {}", e.getMessage());
-        }
 
-        // 1b. Fetch NIFTY Total Market (750 stocks with Industry/Sector)
-        try {
-            HttpRequest reqTotal = HttpRequest.newBuilder(URI.create("https://archives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv"))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
-                    .GET()
-                    .build();
-            HttpResponse<String> resp = httpClient.send(reqTotal, HttpResponse.BodyHandlers.ofString());
-            if (resp.statusCode() == 200 && resp.body() != null) {
-                String[] lines = resp.body().split("\\r?\\n");
-                for (int i = 1; i < lines.length; i++) {
-                    String[] cols = lines[i].split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", -1);
-                    if (cols.length >= 3) {
-                        String name = cols[0].replace("\"", "").trim();
-                        String sector = cols[1].replace("\"", "").trim();
-                        String sym = cols[2].replace("\"", "").trim().toUpperCase();
-                        if (!sym.isEmpty()) {
-                            dynamicNseUniverse.putIfAbsent(sym, new StockMeta(sym, name, sector));
-                        }
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.warn("Could not fetch NIFTY Total Market CSV: {}", e.getMessage());
-        }
+        // 1. NIFTY 500 CSV (includes Company Name & Industry/Sector)
+        parseIndexCsv(fetchCsvWithFallback(
+                "https://archives.nseindia.com/content/indices/ind_nifty500list.csv",
+                "/nse/ind_nifty500list.csv",
+                5
+        ));
 
-        // 2. Fetch All NSE Equity List CSV (2000+ cash stocks, EQ series)
-        try {
-            HttpRequest reqAll = HttpRequest.newBuilder(URI.create("https://archives.nseindia.com/content/equities/EQUITY_L.csv"))
-                    .timeout(Duration.ofSeconds(12))
-                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
-                    .GET()
-                    .build();
-            HttpResponse<String> resp = httpClient.send(reqAll, HttpResponse.BodyHandlers.ofString());
-            if (resp.statusCode() == 200 && resp.body() != null) {
-                String[] lines = resp.body().split("\\r?\\n");
-                for (int i = 1; i < lines.length; i++) {
-                    String[] cols = lines[i].split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", -1);
-                    if (cols.length >= 3) {
-                        String sym = cols[0].replace("\"", "").trim().toUpperCase();
-                        String name = cols[1].replace("\"", "").trim();
-                        String series = cols[2].replace("\"", "").trim().toUpperCase();
-                        if (!sym.isEmpty() && ("EQ".equals(series) || "BE".equals(series))) {
-                            dynamicNseUniverse.putIfAbsent(sym, new StockMeta(sym, name, null));
-                        }
+        // 1b. NIFTY Total Market (750 stocks with Industry/Sector)
+        parseIndexCsv(fetchCsvWithFallback(
+                "https://archives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv",
+                "/nse/ind_niftytotalmarket_list.csv",
+                5
+        ));
+
+        // 2. All NSE Equity List CSV (2000+ cash stocks, EQ/BE series)
+        String allBody = fetchCsvWithFallback(
+                "https://archives.nseindia.com/content/equities/EQUITY_L.csv",
+                "/nse/EQUITY_L.csv",
+                6
+        );
+        if (allBody != null) {
+            String[] lines = allBody.split("\\r?\\n");
+            for (int i = 1; i < lines.length; i++) {
+                String[] cols = lines[i].split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", -1);
+                if (cols.length >= 3) {
+                    String sym = cols[0].replace("\"", "").trim().toUpperCase();
+                    String name = cols[1].replace("\"", "").trim();
+                    String series = cols[2].replace("\"", "").trim().toUpperCase();
+                    if (!sym.isEmpty() && ("EQ".equals(series) || "BE".equals(series))) {
+                        dynamicNseUniverse.putIfAbsent(sym, new StockMeta(sym, name, null));
                     }
                 }
             }
-        } catch (Exception e) {
-            log.warn("Could not fetch NSE EQUITY_L CSV: {}", e.getMessage());
         }
 
         nseUniverseLoaded = !dynamicNseUniverse.isEmpty();
