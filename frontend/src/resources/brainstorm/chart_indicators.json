@@ -1,0 +1,123 @@
+[
+  {
+    "key": "volume",
+    "name": "Volume",
+    "shortTag": "Bars + 30D Avg",
+    "category": "Lower Indicator",
+    "color": "#00C2FF",
+    "whatItDoes": "Shows how many shares were traded during each candle (green = up day, red = down day) along with the dashed 30-day average line.",
+    "howToRead": "Big green bars above the blue dashed average show strong institutional buying. Tiny bars during a pullback show sellers are drying up.",
+    "levels": "Above 30D Avg = Active interest • Low volume on tight pullback = Healthy rest",
+    "example": "Stock breaks out above ₹200 with 40 Lakh volume when its 30D average is only 10 Lakh (4x volume) → real demand, higher chance the move sticks.",
+    "swingTip": "Never trust a breakout with weak volume, and never buy a 'tight base' if volume stays unusually high."
+  },
+  {
+    "key": "rvol",
+    "name": "RVOL & 10% Rule",
+    "shortTag": "Header Metric",
+    "category": "Chart Overlay",
+    "color": "#00E5A3",
+    "whatItDoes": "Relative Volume compares current volume against the 30-day average volume. Our chart header shows both '30D Avg' and 'RVOL (10%)' automatically.",
+    "howToRead": "In the first 5 minutes of market open (9:15–9:20 AM), if a stock already trades >= 10–12% of its full 30-day average daily volume, institutions are stepping in early.",
+    "levels": "RVOL >= 1.5x–3.0x (full day) = Strong • >= 10% in first 5 min = Early Strong Start",
+    "example": "If 30D Avg = 82.14 L, then RVOL (10%) = 8.21 L. If the stock trades 9 Lakh shares by 9:20 AM, momentum traders immediately pay attention.",
+    "swingTip": "Use this number right beside the theme toggle before placing a 9:15–9:30 AM Strong Start entry."
+  },
+  {
+    "key": "rsi",
+    "name": "RSI (14)",
+    "shortTag": "Momentum 0–100",
+    "category": "Lower Indicator",
+    "color": "#A78BFA",
+    "whatItDoes": "Relative Strength Index measures the speed and strength of recent up vs down moves over the last 14 candles on a 0 to 100 scale.",
+    "howToRead": "Above 50 means buyers lead; 55–75 is the classic bullish momentum zone; below 30 is deeply oversold; above 70 is very strong (overbought).",
+    "levels": "30 = Oversold (green) • 50 = Neutral • 70 = Strong / Overbought (red)",
+    "example": "A stock climbs steadily for 2 weeks and RSI rises from 48 to 66 → buyers are in control. A strong leader can stay around 65–80 for weeks during a big rally.",
+    "swingTip": "In momentum trading, RSI > 70 is NOT an automatic sell — it often confirms a strong leader. Combine with price structure."
+  },
+  {
+    "key": "roc",
+    "name": "ROC (14)",
+    "shortTag": "Speed % vs 14d",
+    "category": "Lower Indicator",
+    "color": "#38BDF8",
+    "whatItDoes": "Rate of Change measures the exact percentage change between today's closing price and the close 14 candles ago — like a speedometer for price.",
+    "howToRead": "Formula: ((Close today − Close 14 bars ago) ÷ Close 14 bars ago) × 100. Above 0% and rising = accelerating upward speed; below 0% = losing momentum.",
+    "levels": "> 0% & rising = Bullish speed • Near 0% = Flat/sideways • < 0% = Falling",
+    "example": "If a stock was ₹100 fourteen days ago and is ₹115 today → ROC (14) = +15.0%. If it drops to ₹95 fourteen days later → ROC (14) = −5.0%.",
+    "swingTip": "ROC helps compare speed quickly across stocks — pick leaders with positive, rising ROC out of tight bases."
+  },
+  {
+    "key": "adx",
+    "name": "ADX (14) + DI+ / DI-",
+    "shortTag": "Trend Strength",
+    "category": "Lower Indicator",
+    "color": "#F59E0B",
+    "whatItDoes": "Average Directional Index measures how STRONG a trend is (0–100) — NOT its direction. Paired with +DI (green, buyers) and −DI (red, sellers).",
+    "howToRead": "ADX below 20 = weak/choppy sideways market. Crossing above 20–25 confirms a real trend. Always check +DI > −DI to verify the trend is UP.",
+    "levels": "< 20 = Choppy / avoid • 20–25 = Trend starting • > 25 (+DI > −DI) = Strong uptrend",
+    "example": "If ADX rises from 16 to 28 while +DI is 31 and −DI is 14 → genuine strong uptrend. If ADX is 30 while −DI is 34 → strong DOWNtrend (avoid buying!).",
+    "swingTip": "Skip breakouts when ADX is stuck flat below 18 — those are the classic fake-out zones that hit stop-losses."
+  },
+  {
+    "key": "sma",
+    "name": "SMA 10 / 20 / 50 / 200",
+    "shortTag": "Simple MAs",
+    "category": "Chart Overlay",
+    "color": "#00E5A3",
+    "whatItDoes": "Simple Moving Average plots the average closing price of the last 10, 20, 50, or 200 candles with equal weight — smoothing out daily noise.",
+    "howToRead": "Rising MAs stacked cleanly (Price > 10 > 20 > 50 > 200) signal a healthy Stage-2 uptrend. Manas Arora trails young moves with 20 SMA and tightens to 10 SMA after +35–40%.",
+    "levels": "10 SMA = Fast trail • 20 SMA = Swing trend line • 50/200 SMA = Medium/long trend",
+    "example": "A stock rallies from ₹200 to ₹280 (+40%) and pulls back softly to touch its rising 20 SMA at ₹255 before bouncing → classic trend-continuation pullback.",
+    "swingTip": "Avoid buying stocks trading below a falling 200 SMA for momentum swing trades."
+  },
+  {
+    "key": "ema",
+    "name": "EMA 10 / 20 / 50 / 200",
+    "shortTag": "Fast MAs",
+    "category": "Chart Overlay",
+    "color": "#2DD4BF",
+    "whatItDoes": "Exponential Moving Average gives MORE weight to recent candles than older ones, so it reacts faster to sudden rallies or reversals than SMA.",
+    "howToRead": "Use EMAs when you want quicker pullback support checks during fast breakouts or tighter trailing signals.",
+    "levels": "10/20 EMA = Fast swing support • 50/200 EMA = Structural bull/bear line",
+    "example": "After a sharp +25% rally in 4 days, EMA 10 catches up closer to price than SMA 10 — helping spot fast pause entries sooner.",
+    "swingTip": "Don't clutter the chart with too many MAs at once — keep SMA 10 & SMA 20 on by default, toggle others when verifying structure."
+  },
+  {
+    "key": "purple_dots",
+    "name": "Purple Dots",
+    "shortTag": "Momentum Footprint",
+    "category": "Chart Overlay",
+    "color": "#C084FC",
+    "whatItDoes": "Marks high-momentum sessions directly above the candle whenever a stock gains >= 5% in a single day with >= 5 Lakh volume.",
+    "howToRead": "Multiple purple dots clustered inside a rally show strong institutional speed and liquidity — the exact stocks capable of 30–60% swings.",
+    "levels": "Condition: Day Gain >= +5% AND Volume >= 5,00,000",
+    "example": "A stock prints 3 purple dots in 2 weeks while climbing from ₹120 to ₹165, then pauses tightly → high-probability leader to keep on your watchlist.",
+    "swingTip": "Check that recent red high-volume days' highs are reclaimed within ~2 sessions (no stuck sellers overhead)."
+  },
+  {
+    "key": "volume_candles",
+    "name": "Volume Candles",
+    "shortTag": "Weighted Width",
+    "category": "Chart Overlay",
+    "color": "#F472B6",
+    "whatItDoes": "Changes each candle's body width based on its relative volume — wide candles mean heavy participation, thin candles mean quiet trading.",
+    "howToRead": "Look for thick green bars pushing upward (big buyers) followed by thin narrow red/inside bars resting sideways (low-volume pullback).",
+    "levels": "Thick green = Strong demand • Thin narrow pullback = Quiet supply dry-up",
+    "example": "During a VCP base, the first dip has wide red bars, but the final contraction has tiny, razor-thin bars → sellers are gone, ready to pop.",
+    "swingTip": "Switch between 'Candles' and 'Volume Candles' in the top-left toggle anytime to spot volume footprints instantly."
+  },
+  {
+    "key": "tools",
+    "name": "% Measure & Draw Line",
+    "shortTag": "Precision Tools",
+    "category": "Tool",
+    "color": "#FBBF24",
+    "whatItDoes": "% Measure calculates exact % gain/drop, ₹ difference, bar count, and days between any 2 points. Draw Line lets you sketch support, resistance, or trendlines anywhere (including future right-side space).",
+    "howToRead": "Click a start point and an end point with exact cursor precision (0px offset). Measure VCP contractions from Highest High to Lowest Low to confirm ~60% shrinkage.",
+    "levels": "Contraction 1: e.g. 20% → Contraction 2: ~8–10% → Final bar: <= 3.5–4%",
+    "example": "Measuring a rally from ₹150 to ₹210 shows +40.00% (+₹60.00) • 22 bars • 32d. Drawing a flat line across ₹210 marks your exact breakout trigger level.",
+    "swingTip": "Keep final contraction tighter than your planned stop-loss % so your risk-to-reward stays asymmetric."
+  }
+]
+

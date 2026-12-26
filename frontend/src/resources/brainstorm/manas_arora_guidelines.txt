@@ -1,0 +1,65 @@
+MANAS ARORA SWING TRADING & VCP — COMPLETE 60-POINT ONE-LINE CHECKLIST
+Source: Swing Trading Roadmap (18 Videos) — Trading with Groww
+========================================================================
+
+1. NSE cash equity only — never trade BSE (slippage/exit trap).
+2. Avoid F&O and slow large-caps — focus on small & mid-caps.
+3. Daily & 60-min charts only — skip noisy tiny intraday timeframes.
+4. Swing horizon is 9-50 days — not 7-8 month positional holding.
+5. Check past swings on chart — trade historically fast movers (25-30% avg, 40-60% leaders).
+6. Check Nifty Midcap vs 20 SMA weekly — never daily (avoids news fear).
+7. Market breadth count: ~1,500+ stocks > 20 SMA = bull; ~200-300 = weak market.
+8. Extreme oversold breadth (~100-200 > 20 SMA) = selling exhaustion, sharp rebound likely.
+9. Weak market (Index < 20 SMA) = cut expected move size by 50% (10-20% vs 40-50%).
+10. Prioritize Relative Strength — stocks holding > 20 SMA in weak markets lead the next rally.
+11. Primary scan: Price >= Rs.30, Day Chg >= +3%, 30D Avg Vol >= 2L, RVOL > 3.0x.
+12. Secondary scans: 1M High (best in weak markets), 3M Perf >= 30%, 1M Perf >= 10%.
+13. Anti-FOMO: Scan 1-2x/week only until you have 50-100 stocks; don't scan daily.
+14. Rebuild watchlist only when a crash breaks > 25% of your list.
+15. Patience: A scanned stock can trigger weeks to 1+ month later — keep watching.
+16. Re-trade exited winners — never delete past leaders from your watchlist.
+17. Momentum: Up >= 30-35% in last 3-4 months from recent lows.
+18. New IPO exception: Skip 3M 30% rule; require huge listing/daily vol + tight inside bar.
+19. Rising 10 SMA & 20 SMA — use 20 SMA as trend confirmation/reclaim line.
+20. Purple Dots (> 5% move & >= 5L vol) — multiple dots in rallies = speed + liquidity.
+21. Volume Candles ON: Thick green rally bars, thin red pullback bars.
+22. Pullback depth: Ideally 15-25% (max 25-30%; skip > 30%).
+23. No stuck sellers: Recent red-dot day's high must be crossed back within ~2 days.
+24. Old red days OK if > 10-15 days old and their highs were crossed 2-3 times.
+25. Right side of base only — ignore left-side lower lows; require higher lows.
+26. Correction midpoint rule: Don't buy tight bars near the bottom; wait until near/above midpoint.
+27. Proportional rest: 60% rally needs 20-25d rest; 100%+ rally needs 40-50d rest.
+28. 3-4 Base Exhaustion Rule: Avoid chasing after 3-4 consecutive bases/legs.
+29. Draw VCP with Magnet ON — exact Highest High to Lowest Low (never midpoints).
+30. VCP works on Weekly, Daily & 60m — Inside Bars, Triangles, Cup & Handle.
+31. Final contraction must be < SL% (e.g., <= 3.5% for a 4-5% SL).
+32. ~60% shrinkage per contraction (58-59% OK; 30-35% too loose).
+33. Volume must dry up on contraction — small bar + high volume = SKIP.
+34. >15% rally off lows -> reject tight bars until it undercuts 10 SMA first.
+35. Trigger distance <= 3-3.5% from prior close — skip if > 5% (bad R:R).
+36. Ask before buying: "If a big move happens tomorrow, is it Day 1?"
+37. Strong Start Entry (9:15-9:30 AM): Gap-Up above prior close.
+38. Early Relative Volume: >= 10-12% in the first 5 minutes (SSK Charts).
+39. Buy trigger: As price crosses previous day's high.
+40. Bonus A+ signal: Open == Low (or within 0.5-1%) even on a tiny gap.
+41. Initial SL: Low of the Day (LOD, ~2.5-4%; beginners start at 4-5%).
+42. Breakeven: Move SL to Cost at +7-8%.
+43. Don't panic on ugly Day 1-2 squat bars if SL is not hit.
+44. Don't book 7-10% early — sit for 40-50% swings.
+45. Trail young moves loosely with 20 SMA (closing basis + hard SL below 20 SMA).
+46. At +35-40% profit, tighten trail to 10 SMA.
+47. Don't trail loosely past +50% — Indian swing limit is 40-60%.
+48. Sell 50-75% into strength in the +40-50% zone.
+49. Exhaustion top: Widest bar + biggest volume near +50-60% -> sell 40-45% immediately.
+50. 5% circuit trap: Exit before a stock moving into a 5% band locks lower circuits.
+51. Pyramiding > new stock: Add to winners on tight 4-day pause after +20% in 2-4 days.
+52. Pyramid test: "If I didn't own it, would I buy fresh tomorrow?"
+53. Independent SL for Entry 2 (2-2.5% / LOD); merge with Entry 1 only after MA rises above SL 2.
+54. Red-market reversal ONLY (Index < 20 SMA): 4-8 red waterfall days + climax bar + ~34% below 20 SMA -> 3-min green bars -> exit 100% in 1-2d at 3R-6R.
+55. Losing-streak rule: 4-5 losses -> cut size 50%; 4-5 more -> 7-10 day break & audit.
+56. Never revenge trade (2x-3x size) and stay alert right after winning streaks.
+57. Judge process, not outcome — normal win rate is only ~40-50%.
+58. Same-day journal: Save 3 screenshots (before/at/after), tag D/I, track live open SL %, flag rule breaks.
+59. AI audit your journal after 100-300 trades to find best setup/hour/regime.
+60. Chart Gym: Practice Bar Replay on historical winners to train live instincts.
+

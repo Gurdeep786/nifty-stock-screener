@@ -452,10 +452,29 @@ export function WatchlistPage() {
         }}
       >
         <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, py: 0.75, px: { xs: 1.25, sm: 2 } }}>
-          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
             <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
               {chartSymbol} {selectedStockMeta?.company_name ? `(${selectedStockMeta.company_name})` : ''}
             </Typography>
+            {selectedStockMeta && (() => {
+              const turn = Number(selectedStockMeta.turnover_cr || 0);
+              const capLabel = turn >= 200 ? 'Large' : turn >= 40 ? 'Mid' : 'Small';
+              const sectorCapText = [selectedStockMeta.sector, capLabel].filter(Boolean).join(' - ');
+              return sectorCapText ? (
+                <Chip
+                  size="small"
+                  label={sectorCapText}
+                  sx={{
+                    height: 20,
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    bgcolor: 'rgba(56, 189, 248, 0.14)',
+                    color: '#38BDF8',
+                    border: '1px solid rgba(56, 189, 248, 0.35)',
+                  }}
+                />
+              ) : null;
+            })()}
             {selectedStockMeta && (
               <Typography variant="caption" sx={{ color: '#94A3B8' }}>
                 Close ₹{selectedStockMeta.close ?? '—'} • Added {selectedStockMeta.added_date} ({selectedStockMeta.days_since_added}d)

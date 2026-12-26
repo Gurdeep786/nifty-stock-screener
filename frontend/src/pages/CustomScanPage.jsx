@@ -2149,13 +2149,31 @@ export function CustomScanPage() {
         }}
       >
         <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, py: 0.75, px: { xs: 1.25, sm: 2 } }}>
-          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
             <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#F8FAFC' }}>
               {chartSymbol} {selectedStockMeta?.company_name ? `(${selectedStockMeta.company_name})` : ''}
             </Typography>
+            {selectedStockMeta && (() => {
+              const capLabel = getRowCap(selectedStockMeta);
+              const sectorCapText = [selectedStockMeta.sector, capLabel].filter(Boolean).join(' - ');
+              return sectorCapText ? (
+                <Chip
+                  size="small"
+                  label={sectorCapText}
+                  sx={{
+                    height: 20,
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    bgcolor: 'rgba(56, 189, 248, 0.14)',
+                    color: '#38BDF8',
+                    border: '1px solid rgba(56, 189, 248, 0.35)',
+                  }}
+                />
+              ) : null;
+            })()}
             {selectedStockMeta && (
               <Typography variant="caption" sx={{ color: '#94A3B8' }}>
-                Close ₹{selectedStockMeta.close} • RS {selectedStockMeta.rs_score} • 4M Rally +{selectedStockMeta.rally_4m_pct}% • SL {selectedStockMeta.suggested_sl_pct}% ({selectedStockMeta.pos_size_1pct_risk}% alloc)
+                Close ₹{selectedStockMeta.close} • RS {selectedStockMeta.rs_score}
               </Typography>
             )}
           </Box>

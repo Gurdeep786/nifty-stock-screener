@@ -37,7 +37,12 @@ function attachRequestHeaders(instance) {
     }
     const method = (config.method || 'get').toUpperCase();
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
-      const payload = config.data !== undefined ? JSON.stringify(config.data) : '';
+      const payload =
+        config.data !== undefined && config.data !== null
+          ? typeof config.data === 'string'
+            ? config.data
+            : JSON.stringify(config.data)
+          : '';
       config.headers['X-CRC32'] = computeCrc32Hex(payload);
     }
     return config;

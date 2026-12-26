@@ -19,11 +19,12 @@ import {
 } from '@mui/material';
 import LockResetIcon from '@mui/icons-material/LockReset';
 import LogoutIcon from '@mui/icons-material/Logout';
+import SettingsIcon from '@mui/icons-material/Settings';
 import { authApi } from '../api/authClient';
 
 const PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z0-9]).{5,}$/;
 
-export const ProfileMenu = ({ user, onLogout }) => {
+export const ProfileMenu = ({ user, onLogout, onOpenSettings }) => {
   const [anchorEl, setAnchorEl] = useState(null);
   const [cpOpen, setCpOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -63,20 +64,28 @@ export const ProfileMenu = ({ user, onLogout }) => {
 
   return (
     <>
-      <Box sx={{ display: 'flex', alignItems: 'center', ml: 1 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center' }}>
         <IconButton
           onClick={(e) => setAnchorEl(e.currentTarget)}
           size="small"
           sx={{
-            border: '1px solid rgba(56, 189, 248, 0.35)',
+            height: 36,
+            border: '1px solid rgba(148, 163, 184, 0.2)',
+            bgcolor: 'rgba(15, 23, 42, 0.65)',
             borderRadius: 2,
             px: 1,
-            py: 0.5,
-            gap: 1,
+            gap: 0.9,
+            transition: 'all 0.15s ease',
+            '&:hover': {
+              borderColor: 'rgba(0, 229, 163, 0.45)',
+              bgcolor: 'rgba(15, 23, 42, 0.92)',
+            },
           }}
         >
-          <Avatar sx={{ width: 26, height: 26, fontSize: 12, bgcolor: 'primary.main' }}>{initials}</Avatar>
-          <Typography variant="caption" fontWeight={700} color="text.primary" sx={{ display: { xs: 'none', sm: 'block' } }}>
+          <Avatar sx={{ width: 24, height: 24, fontSize: 11, fontWeight: 800, bgcolor: 'rgba(0, 229, 163, 0.2)', color: '#00E5A3', border: '1px solid rgba(0, 229, 163, 0.4)' }}>
+            {initials}
+          </Avatar>
+          <Typography variant="caption" fontWeight={600} sx={{ color: '#E2E8F0', display: { xs: 'none', sm: 'block' }, whiteSpace: 'nowrap' }}>
             {fullName}
           </Typography>
         </IconButton>
@@ -117,6 +126,31 @@ export const ProfileMenu = ({ user, onLogout }) => {
             Mobile: <strong style={{ color: '#e2e8f0' }}>{user.mobile}</strong>
           </Typography>
         </Box>
+
+        {onOpenSettings && (
+          <Button
+            fullWidth
+            size="small"
+            variant="outlined"
+            startIcon={<SettingsIcon />}
+            onClick={() => {
+              setAnchorEl(null);
+              onOpenSettings();
+            }}
+            sx={{
+              mb: 1,
+              color: '#CBD5E1',
+              borderColor: 'rgba(148,163,184,0.3)',
+              '&:hover': {
+                borderColor: '#38BDF8',
+                color: '#F8FAFC',
+                bgcolor: 'rgba(56,189,248,0.1)',
+              },
+            }}
+          >
+            Settings
+          </Button>
+        )}
 
         <Button
           fullWidth

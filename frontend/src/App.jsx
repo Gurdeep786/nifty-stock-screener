@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ThemeProvider, CssBaseline, Box, Alert, Snackbar, Dialog, DialogTitle, DialogContent, IconButton, Button, Menu, MenuItem, Tooltip, Typography, CircularProgress } from '@mui/material';
+import { ThemeProvider, CssBaseline, Box, Alert, Snackbar, Dialog, DialogTitle, DialogContent, IconButton, Button, Chip, Menu, MenuItem, Tooltip, Typography, CircularProgress } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import BookmarkAddIcon from '@mui/icons-material/BookmarkAdd';
 import LightModeIcon from '@mui/icons-material/LightMode';
@@ -13,6 +13,7 @@ import { StockDetailPage } from './pages/StockDetailPage';
 import { VolumeLiquidityPage } from './pages/VolumeLiquidityPage';
 import { StrategyConfigPage } from './pages/StrategyConfigPage';
 import { CustomScanPage } from './pages/CustomScanPage';
+import { BrainstormPage } from './pages/BrainstormPage';
 import { GlobalTopLoader } from './components/GlobalTopLoader';
 
 // Fundamental Analysis Module Pages (Separate Folder)
@@ -317,6 +318,11 @@ export const App = () => {
           {currentTab === 14 && (
             <CustomScanPage />
           )}
+
+          {/* Tab 16: Brainstorm & Trading Playbook */}
+          {currentTab === 16 && (
+            <BrainstormPage />
+          )}
         </Box>
 
         {/* Global Search Full-Screen Quick Chart Modal */}
@@ -326,10 +332,24 @@ export const App = () => {
           fullScreen
         >
           <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, py: 0.75, px: { xs: 1.25, sm: 2 } }}>
-            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
               <Typography variant="subtitle1" fontWeight={700}>
                 {globalChartStock?.symbol} {globalChartStock?.companyName ? `(${globalChartStock.companyName})` : ''}
               </Typography>
+              {globalChartStock?.sector && (
+                <Chip
+                  size="small"
+                  label={globalChartStock.sector}
+                  sx={{
+                    height: 20,
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    bgcolor: 'rgba(56, 189, 248, 0.14)',
+                    color: '#38BDF8',
+                    border: '1px solid rgba(56, 189, 248, 0.35)',
+                  }}
+                />
+              )}
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
               {globalChartData.length > 0 && (() => {

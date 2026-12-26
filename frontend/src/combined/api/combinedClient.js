@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const API_BASE = '/api/v1/combined';
+const rawBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081/api').replace(/\/+$/, '');
+const API_BASE = rawBase.endsWith('/v1') ? `${rawBase}/combined` : `${rawBase}/v1/combined`;
 
 export const combinedApi = {
   triggerRun: async (params = {}) => {
