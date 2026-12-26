@@ -112,6 +112,11 @@ public class AuthController {
         }
     }
 
+    @GetMapping("/ping")
+    public ResponseEntity<Map<String, String>> ping() {
+        return ResponseEntity.ok(Map.of("status", "ok"));
+    }
+
     @GetMapping("/top-news")
     public ResponseEntity<List<LiveMarketNewsService.NewsHeadline>> getTopIndianStockNews(
             @RequestParam(defaultValue = "false") boolean refresh
