@@ -175,29 +175,76 @@ public class CustomScanService {
         return m;
     }
 
-    private String fetchCsvWithFallback(String url, String classpathResource, int timeoutSeconds) {
+    private static final String NSE_CACHE_DIR = System.getProperty("nse.csv.cache-dir", "./data/nse");
+
+    private String fetchCsvWithFallback(String url, String fileName, int timeoutSeconds, int minLines, String expectedHeader) {
+        java.nio.file.Path cachedPath = java.nio.file.Paths.get(NSE_CACHE_DIR, fileName);
+        String classpathResource = "/nse/" + fileName;
+
+        // 1. Try live NSE CSV (validate header + min line count before accepting/persisting)
         try {
             HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofSeconds(timeoutSeconds))
-                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
                     .GET()
                     .build();
             HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-            if (resp.statusCode() == 200 && resp.body() != null && resp.body().contains(",")) {
+            if (resp.statusCode() == 200 && isValidCsv(resp.body(), minLines, expectedHeader)) {
+                persistCsvIfChanged(cachedPath, resp.body());
                 return resp.body();
             }
-            log.warn("NSE CSV live fetch {} returned HTTP {}, falling back to bundled {}", url, resp.statusCode(), classpathResource);
+            log.warn("NSE CSV live fetch {} invalid/blocked (HTTP {}), checking local cache/bundled {}", url, resp.statusCode(), fileName);
         } catch (Exception e) {
-            log.warn("Could not fetch live NSE CSV {} ({}), falling back to bundled {}", url, e.getMessage(), classpathResource);
+            log.warn("Could not fetch live NSE CSV {} ({}), checking local cache/bundled {}", url, e.getMessage(), fileName);
         }
+
+        // 2. Fallback to previously saved local cache file on disk
+        try {
+            if (java.nio.file.Files.exists(cachedPath)) {
+                String cachedBody = java.nio.file.Files.readString(cachedPath, StandardCharsets.UTF_8);
+                if (isValidCsv(cachedBody, minLines, expectedHeader)) {
+                    log.info("Loaded NSE CSV from local cache: {}", cachedPath.toAbsolutePath());
+                    return cachedBody;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Could not read local cached NSE CSV {}: {}", cachedPath, e.getMessage());
+        }
+
+        // 3. Final fallback to bundled classpath CSV inside the application JAR
         try (var is = getClass().getResourceAsStream(classpathResource)) {
             if (is != null) {
-                return new String(is.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                return new String(is.readAllBytes(), StandardCharsets.UTF_8);
             }
         } catch (Exception e) {
             log.warn("Could not read bundled NSE CSV {}: {}", classpathResource, e.getMessage());
         }
         return null;
+    }
+
+    private boolean isValidCsv(String body, int minLines, String expectedHeader) {
+        if (body == null || body.isBlank()) return false;
+        int firstNewline = body.indexOf('\n');
+        String firstLine = firstNewline >= 0 ? body.substring(0, firstNewline) : body;
+        if (!firstLine.toLowerCase().contains(expectedHeader.toLowerCase())) return false;
+        long lineCount = body.lines().count();
+        return lineCount >= minLines;
+    }
+
+    private void persistCsvIfChanged(java.nio.file.Path target, String body) {
+        try {
+            if (java.nio.file.Files.exists(target)) {
+                String existing = java.nio.file.Files.readString(target, StandardCharsets.UTF_8);
+                if (existing.equals(body)) {
+                    return; // unchanged
+                }
+            }
+            java.nio.file.Files.createDirectories(target.getParent());
+            java.nio.file.Files.writeString(target, body, StandardCharsets.UTF_8);
+            log.info("Updated local NSE CSV cache: {} ({} bytes)", target.toAbsolutePath(), body.getBytes(StandardCharsets.UTF_8).length);
+        } catch (Exception e) {
+            log.warn("Could not persist NSE CSV to {}: {}", target, e.getMessage());
+        }
     }
 
     @jakarta.annotation.PostConstruct
@@ -246,22 +293,22 @@ public class CustomScanService {
         // 1. NIFTY 500 CSV (includes Company Name & Industry/Sector)
         parseIndexCsv(fetchCsvWithFallback(
                 "https://archives.nseindia.com/content/indices/ind_nifty500list.csv",
-                "/nse/ind_nifty500list.csv",
-                5
+                "ind_nifty500list.csv",
+                5, 450, "Company Name"
         ), fresh);
 
         // 1b. NIFTY Total Market (750 stocks with Industry/Sector)
         parseIndexCsv(fetchCsvWithFallback(
                 "https://archives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv",
-                "/nse/ind_niftytotalmarket_list.csv",
-                5
+                "ind_niftytotalmarket_list.csv",
+                5, 650, "Company Name"
         ), fresh);
 
         // 2. All NSE Equity List CSV (2000+ cash stocks, EQ/BE series)
         String allBody = fetchCsvWithFallback(
                 "https://archives.nseindia.com/content/equities/EQUITY_L.csv",
-                "/nse/EQUITY_L.csv",
-                6
+                "EQUITY_L.csv",
+                6, 1500, "SYMBOL"
         );
         if (allBody != null) {
             String[] lines = allBody.split("\\r?\\n");
