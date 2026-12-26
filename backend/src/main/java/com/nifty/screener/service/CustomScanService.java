@@ -262,6 +262,9 @@ public class CustomScanService {
         if (query.isEmpty()) {
             return List.of();
         }
+        if (dynamicNseUniverse.isEmpty()) {
+            ensureNseUniverseLoaded();
+        }
         var list = dynamicNseUniverse;
         if (list == null || list.isEmpty()) {
             log.warn("Global search for '{}' skipped: dynamicNseUniverse is empty (size=0)", query);
