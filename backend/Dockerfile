@@ -5,7 +5,11 @@ WORKDIR /app
 # Use Google's official Maven Central mirror to avoid HTTP 429 on shared build IPs
 RUN mkdir -p /root/.m2 && printf '<settings><mirrors><mirror><id>google-maven-central</id><name>GCS Maven Central mirror</name><url>https://maven-central.storage-download.googleapis.com/maven2/</url><mirrorOf>central</mirrorOf></mirror></mirrors></settings>\n' > /root/.m2/settings.xml
 
+# Cache Maven dependencies in a separate layer (only re-runs when pom.xml changes)
 COPY pom.xml .
+RUN mvn dependency:resolve dependency:resolve-plugins -B -Dmaven.wagon.http.retryHandler.count=5
+
+# Copy source and build (reuses cached dependencies from the layer above)
 COPY src ./src
 RUN mvn clean package -DskipTests -B -Dmaven.wagon.http.retryHandler.count=5
 
