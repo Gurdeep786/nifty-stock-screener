@@ -1,10 +1,13 @@
 # Stage 1: Build with Maven & JDK 21
 FROM maven:3.9.6-eclipse-temurin-21-alpine AS build
 WORKDIR /app
+
+# Use Google's official Maven Central mirror to avoid HTTP 429 on shared build IPs
+RUN mkdir -p /root/.m2 && printf '<settings><mirrors><mirror><id>google-maven-central</id><name>GCS Maven Central mirror</name><url>https://maven-central.storage-download.googleapis.com/maven2/</url><mirrorOf>central</mirrorOf></mirror></mirrors></settings>\n' > /root/.m2/settings.xml
+
 COPY pom.xml .
-RUN mvn dependency:go-offline -B
 COPY src ./src
-RUN mvn clean package -DskipTests -B
+RUN mvn clean package -DskipTests -B -Dmaven.wagon.http.retryHandler.count=5
 
 # Stage 2: Run with JRE 21
 FROM eclipse-temurin:21-jre-alpine
