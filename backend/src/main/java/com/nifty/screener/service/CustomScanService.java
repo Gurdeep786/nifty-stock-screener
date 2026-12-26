@@ -175,13 +175,13 @@ public class CustomScanService {
         return m;
     }
 
-    private static final String NSE_CACHE_DIR = System.getProperty("nse.csv.cache-dir", "./data/nse");
+    private static final String NSE_FOLDER = "src/main/resources/nse";
 
     private String fetchCsvWithFallback(String url, String fileName, int timeoutSeconds, int minLines, String expectedHeader) {
-        java.nio.file.Path cachedPath = java.nio.file.Paths.get(NSE_CACHE_DIR, fileName);
+        java.nio.file.Path folderFile = java.nio.file.Paths.get(NSE_FOLDER, fileName);
         String classpathResource = "/nse/" + fileName;
 
-        // 1. Try live NSE CSV (validate header + min line count before accepting/persisting)
+        // 1. Try live NSE CSV (validate header + min lines; overwrite src/main/resources/nse/<file> if changed)
         try {
             HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofSeconds(timeoutSeconds))
@@ -190,34 +190,33 @@ public class CustomScanService {
                     .build();
             HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() == 200 && isValidCsv(resp.body(), minLines, expectedHeader)) {
-                persistCsvIfChanged(cachedPath, resp.body());
+                persistCsvIfChanged(folderFile, resp.body());
                 return resp.body();
             }
-            log.warn("NSE CSV live fetch {} invalid/blocked (HTTP {}), checking local cache/bundled {}", url, resp.statusCode(), fileName);
+            log.warn("NSE CSV live fetch {} invalid/blocked (HTTP {}), reading from {}", url, resp.statusCode(), NSE_FOLDER);
         } catch (Exception e) {
-            log.warn("Could not fetch live NSE CSV {} ({}), checking local cache/bundled {}", url, e.getMessage(), fileName);
+            log.warn("Could not fetch live NSE CSV {} ({}), reading from {}", url, e.getMessage(), NSE_FOLDER);
         }
 
-        // 2. Fallback to previously saved local cache file on disk
+        // 2. Read directly from src/main/resources/nse/<file> (local/dev)
         try {
-            if (java.nio.file.Files.exists(cachedPath)) {
-                String cachedBody = java.nio.file.Files.readString(cachedPath, StandardCharsets.UTF_8);
-                if (isValidCsv(cachedBody, minLines, expectedHeader)) {
-                    log.info("Loaded NSE CSV from local cache: {}", cachedPath.toAbsolutePath());
-                    return cachedBody;
+            if (java.nio.file.Files.exists(folderFile)) {
+                String body = java.nio.file.Files.readString(folderFile, StandardCharsets.UTF_8);
+                if (isValidCsv(body, minLines, expectedHeader)) {
+                    return body;
                 }
             }
         } catch (Exception e) {
-            log.warn("Could not read local cached NSE CSV {}: {}", cachedPath, e.getMessage());
+            log.warn("Could not read {}: {}", folderFile, e.getMessage());
         }
 
-        // 3. Final fallback to bundled classpath CSV inside the application JAR
+        // 3. Inside packaged JAR (Render/Docker), read the same /nse/<file> bundled from src/main/resources/nse
         try (var is = getClass().getResourceAsStream(classpathResource)) {
             if (is != null) {
                 return new String(is.readAllBytes(), StandardCharsets.UTF_8);
             }
         } catch (Exception e) {
-            log.warn("Could not read bundled NSE CSV {}: {}", classpathResource, e.getMessage());
+            log.warn("Could not read bundled {}: {}", classpathResource, e.getMessage());
         }
         return null;
     }
@@ -227,8 +226,7 @@ public class CustomScanService {
         int firstNewline = body.indexOf('\n');
         String firstLine = firstNewline >= 0 ? body.substring(0, firstNewline) : body;
         if (!firstLine.toLowerCase().contains(expectedHeader.toLowerCase())) return false;
-        long lineCount = body.lines().count();
-        return lineCount >= minLines;
+        return body.lines().count() >= minLines;
     }
 
     private void persistCsvIfChanged(java.nio.file.Path target, String body) {
@@ -238,12 +236,13 @@ public class CustomScanService {
                 if (existing.equals(body)) {
                     return; // unchanged
                 }
+            } else if (!java.nio.file.Files.exists(target.getParent())) {
+                return; // running from packaged JAR without source tree
             }
-            java.nio.file.Files.createDirectories(target.getParent());
             java.nio.file.Files.writeString(target, body, StandardCharsets.UTF_8);
-            log.info("Updated local NSE CSV cache: {} ({} bytes)", target.toAbsolutePath(), body.getBytes(StandardCharsets.UTF_8).length);
+            log.info("Updated {}: {} bytes", target, body.getBytes(StandardCharsets.UTF_8).length);
         } catch (Exception e) {
-            log.warn("Could not persist NSE CSV to {}: {}", target, e.getMessage());
+            log.warn("Could not update {}: {}", target, e.getMessage());
         }
     }
 
