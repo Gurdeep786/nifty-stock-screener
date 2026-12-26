@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public class CustomScanService {
 
     private static final long CACHE_TTL_MS = 30L * 60L * 1000L;
+    private static final long UNIVERSE_TTL_MS = 24L * 60L * 60L * 1000L; // Daily refresh
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
 
     private static final List<String> LIQUID_PRIORITY_SYMBOLS = List.of(
@@ -71,6 +72,7 @@ public class CustomScanService {
     private volatile long cacheUpdatedAtMs = 0L;
     private final Map<String, StockMeta> dynamicNseUniverse = new ConcurrentHashMap<>();
     private volatile boolean nseUniverseLoaded = false;
+    private volatile long nseUniverseLoadedAtMs = 0L;
     private final AtomicLong activeScanSeq = new AtomicLong(0);
     private final ConcurrentHashMap<String, CompletableFuture<Void>> inFlightFetches = new ConcurrentHashMap<>();
     private final ExecutorService yahooPool = Executors.newFixedThreadPool(12);
@@ -198,7 +200,18 @@ public class CustomScanService {
         return null;
     }
 
-    private void parseIndexCsv(String csvBody) {
+    @jakarta.annotation.PostConstruct
+    public void preloadUniverseAsync() {
+        CompletableFuture.runAsync(() -> {
+            try {
+                ensureNseUniverseLoaded();
+            } catch (Exception e) {
+                log.warn("Async NSE universe preload failed: {}", e.getMessage());
+            }
+        });
+    }
+
+    private void parseIndexCsv(String csvBody, Map<String, StockMeta> target) {
         if (csvBody == null) return;
         String[] lines = csvBody.split("\\r?\\n");
         for (int i = 1; i < lines.length; i++) {
@@ -208,28 +221,33 @@ public class CustomScanService {
                 String sector = cols[1].replace("\"", "").trim();
                 String sym = cols[2].replace("\"", "").trim().toUpperCase();
                 if (!sym.isEmpty()) {
-                    dynamicNseUniverse.putIfAbsent(sym, new StockMeta(sym, name, sector));
+                    target.putIfAbsent(sym, new StockMeta(sym, name, sector));
                 }
             }
         }
     }
 
     private synchronized void ensureNseUniverseLoaded() {
-        if (nseUniverseLoaded && !dynamicNseUniverse.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        if (nseUniverseLoaded && !dynamicNseUniverse.isEmpty() && (now - nseUniverseLoadedAtMs) < UNIVERSE_TTL_MS) {
+            return;
+        }
+
+        Map<String, StockMeta> fresh = new LinkedHashMap<>();
 
         // 1. NIFTY 500 CSV (includes Company Name & Industry/Sector)
         parseIndexCsv(fetchCsvWithFallback(
                 "https://archives.nseindia.com/content/indices/ind_nifty500list.csv",
                 "/nse/ind_nifty500list.csv",
                 5
-        ));
+        ), fresh);
 
         // 1b. NIFTY Total Market (750 stocks with Industry/Sector)
         parseIndexCsv(fetchCsvWithFallback(
                 "https://archives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv",
                 "/nse/ind_niftytotalmarket_list.csv",
                 5
-        ));
+        ), fresh);
 
         // 2. All NSE Equity List CSV (2000+ cash stocks, EQ/BE series)
         String allBody = fetchCsvWithFallback(
@@ -246,14 +264,19 @@ public class CustomScanService {
                     String name = cols[1].replace("\"", "").trim();
                     String series = cols[2].replace("\"", "").trim().toUpperCase();
                     if (!sym.isEmpty() && ("EQ".equals(series) || "BE".equals(series))) {
-                        dynamicNseUniverse.putIfAbsent(sym, new StockMeta(sym, name, null));
+                        fresh.putIfAbsent(sym, new StockMeta(sym, name, null));
                     }
                 }
             }
         }
 
-        nseUniverseLoaded = !dynamicNseUniverse.isEmpty();
-        log.info("Dynamic NSE universe loaded: {} symbols", dynamicNseUniverse.size());
+        if (!fresh.isEmpty()) {
+            dynamicNseUniverse.putAll(fresh);
+            dynamicNseUniverse.keySet().retainAll(fresh.keySet());
+            nseUniverseLoaded = true;
+            nseUniverseLoadedAtMs = now;
+        }
+        log.info("Dynamic NSE universe loaded: {} symbols (refreshed at {})", dynamicNseUniverse.size(), Instant.ofEpochMilli(nseUniverseLoadedAtMs));
     }
 
     public List<Map<String, String>> searchUniverse(String q) {
@@ -261,9 +284,7 @@ public class CustomScanService {
         if (query.isEmpty()) {
             return List.of();
         }
-        if (dynamicNseUniverse.isEmpty()) {
-            ensureNseUniverseLoaded();
-        }
+        ensureNseUniverseLoaded();
         var list = dynamicNseUniverse;
         if (list == null || list.isEmpty()) {
             log.warn("Global search for '{}' skipped: dynamicNseUniverse is empty (size=0)", query);
